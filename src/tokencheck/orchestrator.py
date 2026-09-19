@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+from uuid import uuid4
+
+from tokencheck import __version__
+from tokencheck.artifacts import ArtifactStore
+from tokencheck.domain import (
+    GenerationParameters,
+    InteractionRecord,
+    Message,
+    TokenMeasurement,
+    WorkflowStatus,
+)
+from tokencheck.generation.base import LocalGenerator
+from tokencheck.hashing import canonical_json
+from tokencheck.storage.repository import InteractionRepository
+
+
+class InteractionOrchestrator:
+    def __init__(
+        self,
+        repository: InteractionRepository,
+        artifacts: ArtifactStore,
+        generator: LocalGenerator,
+        code_version: str = __version__,
+    ) -> None:
+        self.repository = repository
+        self.artifacts = artifacts
+        self.generator = generator
+        self.code_version = code_version
+
+    def run(
+        self,
+        messages: tuple[Message, ...],
+        parameters: GenerationParameters | None = None,
+        client_request_id: str | None = None,
+    ) -> InteractionRecord:
+        if not any(message.role == "user" for message in messages):
+            raise ValueError("interaction requires at least one user message")
+        parameters = parameters or GenerationParameters()
+        request_id = client_request_id or str(uuid4())
+        existing = self.repository.get_by_request_id(request_id)
+        if existing is not None:
+            if (
+                existing.messages != messages
+                or existing.parameters != parameters
+                or existing.model != self.generator.identity
+            ):
+                raise ValueError(
+                    "client_request_id already exists with different interaction data"
+                )
+            return existing
+
+        tokenizer = self.generator.tokenizer
+        prompt = tokenizer.encode_prompt(messages)
+        generation = self.generator.generate(messages, prompt, parameters)
+        if generation.input_token_ids != prompt.token_ids:
+            raise ValueError("generator consumed token IDs different from tokenized prompt")
+
+        prompt_payload = canonical_json(
+            {
+                "messages": [message.model_dump(mode="json") for message in messages],
+                "serialized_text": prompt.serialized_text,
+                "token_ids": prompt.token_ids,
+                "tokenizer": tokenizer.identity.model_dump(mode="json"),
+            }
+        )
+        prompt_hash = self.artifacts.put_text(prompt_payload)
+        response_hash = self.artifacts.put_text(generation.response)
+        visible_input = "".join(message.content for message in messages)
+        tokens = TokenMeasurement(
+            tokenizer=tokenizer.identity,
+            user_text_tokens=prompt.user_text_tokens,
+            system_tokens=prompt.system_tokens,
+            history_tokens=prompt.history_tokens,
+            serialized_input_tokens=len(generation.input_token_ids),
+            output_tokens=len(generation.output_token_ids),
+            total_tokens=len(generation.input_token_ids) + len(generation.output_token_ids),
+            special_tokens=prompt.special_tokens,
+            characters_in=len(visible_input),
+            characters_out=len(generation.response),
+            bytes_in=len(visible_input.encode("utf-8")),
+            bytes_out=len(generation.response.encode("utf-8")),
+            context_window=tokenizer.context_window,
+            truncated=prompt.truncated,
+            truncation_policy=prompt.truncation_policy,
+        )
+        record = InteractionRecord(
+            client_request_id=request_id,
+            status=WorkflowStatus.GENERATED,
+            messages=messages,
+            model=self.generator.identity,
+            parameters=parameters,
+            generation=generation,
+            tokens=tokens,
+            prompt_artifact_sha256=prompt_hash,
+            response_artifact_sha256=response_hash,
+            code_version=self.code_version,
+        )
+        return self.repository.save(record)

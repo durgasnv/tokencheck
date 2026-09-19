@@ -1,0 +1,2 @@
+{"request_id":"example-hello","prompt":"Hello, TokenCheck."}
+{"request_id":"example-unicode","system":"Answer locally.","prompt":"Count this: café 🚀 नमस्ते"}

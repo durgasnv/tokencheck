@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tokencheck"
+version = "0.1.0"
+description = "Local-first LLM response evaluation and token analysis"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "pydantic>=2.9,<3",
+  "typer>=0.15,<1",
+]
+
+[project.optional-dependencies]
+huggingface = [
+  "torch>=2.4",
+  "transformers>=4.45",
+]
+test = ["pytest>=8,<10"]
+
+[project.scripts]
+tokencheck = "tokencheck.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tokencheck"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+pythonpath = ["src"]

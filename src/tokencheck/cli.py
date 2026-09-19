@@ -1,0 +1,248 @@
+from __future__ import annotations
+
+import json
+import platform
+import sys
+from importlib.util import find_spec
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+
+from tokencheck import __version__
+from tokencheck.baseline import markdown_report, summarize
+from tokencheck.domain import GenerationParameters, Message
+from tokencheck.generation.registry import default_registry as generator_registry
+from tokencheck.hashing import sha256_text
+from tokencheck.runtime import (
+    RuntimePaths,
+    build_huggingface_orchestrator,
+    build_orchestrator,
+)
+from tokencheck.storage.repository import InteractionRepository
+from tokencheck.tokenization.registry import default_registry as tokenizer_registry
+
+app = typer.Typer(
+    name="tokencheck",
+    help="Local-only response generation and token analysis.",
+    no_args_is_help=True,
+)
+tokens_app = typer.Typer(help="Inspect model-specific tokenization.")
+models_app = typer.Typer(help="Inspect locally registered model adapters.")
+app.add_typer(tokens_app, name="tokens")
+app.add_typer(models_app, name="models")
+
+RootOption = Annotated[
+    Path,
+    typer.Option("--root", help="Local runtime directory for the database and artifacts."),
+]
+
+
+def _messages(prompt: str, system: str | None) -> tuple[Message, ...]:
+    result: list[Message] = []
+    if system:
+        result.append(Message(role="system", content=system))
+    result.append(Message(role="user", content=prompt))
+    return tuple(result)
+
+
+def _orchestrator(
+    root: Path,
+    model: str,
+    model_path: Path | None,
+    revision: str,
+    context_window: int,
+    device: str,
+):
+    if model_path is None:
+        return build_orchestrator(root, model)
+    if model != "huggingface-local":
+        raise typer.BadParameter("--model-path requires --model huggingface-local")
+    return build_huggingface_orchestrator(
+        root, model_path, revision, context_window, device
+    )
+
+
+@app.command("init")
+def initialize(root: RootOption = Path("var")) -> None:
+    """Initialize the local database and artifact directory."""
+    paths = RuntimePaths(root.resolve())
+    InteractionRepository(paths.database).initialize()
+    paths.artifacts.mkdir(parents=True, exist_ok=True)
+    typer.echo(f"initialized {paths.root}")
+
+
+@app.command()
+def doctor(root: RootOption = Path("var")) -> None:
+    """Report local capabilities without contacting remote services."""
+    paths = RuntimePaths(root.resolve())
+    report = {
+        "tokencheck_version": __version__,
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "runtime_root": str(paths.root),
+        "database_exists": paths.database.exists(),
+        "registered_models": generator_registry().names(),
+        "registered_tokenizers": tokenizer_registry().names(),
+        "optional_dependencies": {
+            "torch": find_spec("torch") is not None,
+            "transformers": find_spec("transformers") is not None,
+        },
+        "network_required": False,
+    }
+    typer.echo(json.dumps(report, indent=2, sort_keys=True))
+
+
+@models_app.command("list")
+def list_models() -> None:
+    """List built-in local model adapters."""
+    for name in generator_registry().names():
+        typer.echo(name)
+
+
+@tokens_app.command("inspect")
+def inspect_tokens(
+    prompt: Annotated[str, typer.Option("--prompt", help="User prompt to tokenize.")],
+    system: Annotated[str | None, typer.Option("--system")] = None,
+    tokenizer_name: Annotated[str, typer.Option("--tokenizer")] = "byte-chat-v1",
+) -> None:
+    """Inspect exact tokens for a locally registered tokenizer."""
+    tokenizer = tokenizer_registry().create(tokenizer_name)
+    encoding = tokenizer.encode_prompt(_messages(prompt, system))
+    result = {
+        "tokenizer": tokenizer.identity.model_dump(mode="json"),
+        "serialized_text": encoding.serialized_text,
+        "token_ids": encoding.token_ids,
+        "serialized_input_tokens": len(encoding.token_ids),
+        "user_text_tokens": encoding.user_text_tokens,
+        "system_tokens": encoding.system_tokens,
+        "history_tokens": encoding.history_tokens,
+        "special_tokens": encoding.special_tokens,
+        "context_window": tokenizer.context_window,
+    }
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+
+
+@app.command()
+def interact(
+    prompt: Annotated[str, typer.Option("--prompt", help="User prompt.")],
+    root: RootOption = Path("var"),
+    system: Annotated[str | None, typer.Option("--system")] = None,
+    model: Annotated[str, typer.Option("--model")] = "echo",
+    model_path: Annotated[
+        Path | None,
+        typer.Option("--model-path", exists=True, file_okay=False, help="Local HF assets."),
+    ] = None,
+    revision: Annotated[str, typer.Option("--revision")] = "local",
+    context_window: Annotated[int, typer.Option("--context-window", min=1)] = 8192,
+    device: Annotated[str, typer.Option("--device")] = "cpu",
+    request_id: Annotated[str | None, typer.Option("--request-id")] = None,
+    max_new_tokens: Annotated[int, typer.Option("--max-new-tokens", min=1)] = 512,
+) -> None:
+    """Run and persist one local interaction."""
+    orchestrator = _orchestrator(
+        root, model, model_path, revision, context_window, device
+    )
+    record = orchestrator.run(
+        _messages(prompt, system),
+        parameters=GenerationParameters(max_new_tokens=max_new_tokens),
+        client_request_id=request_id,
+    )
+    typer.echo(record.model_dump_json(indent=2))
+
+
+def _parse_batch_record(data: dict[str, Any]) -> tuple[tuple[Message, ...], str | None]:
+    if "messages" in data:
+        messages = tuple(Message.model_validate(item) for item in data["messages"])
+    elif "prompt" in data:
+        messages = _messages(str(data["prompt"]), data.get("system"))
+    else:
+        raise ValueError("batch record requires 'prompt' or 'messages'")
+    return messages, data.get("request_id")
+
+
+@app.command()
+def generate(
+    input_path: Annotated[Path, typer.Option("--input", exists=True, dir_okay=False)],
+    output_path: Annotated[Path, typer.Option("--output", dir_okay=False)],
+    root: RootOption = Path("var"),
+    model: Annotated[str, typer.Option("--model")] = "echo",
+    model_path: Annotated[
+        Path | None,
+        typer.Option("--model-path", exists=True, file_okay=False, help="Local HF assets."),
+    ] = None,
+    revision: Annotated[str, typer.Option("--revision")] = "local",
+    context_window: Annotated[int, typer.Option("--context-window", min=1)] = 8192,
+    device: Annotated[str, typer.Option("--device")] = "cpu",
+    max_new_tokens: Annotated[int, typer.Option("--max-new-tokens", min=1)] = 512,
+) -> None:
+    """Generate and persist responses for local JSONL input."""
+    orchestrator = _orchestrator(
+        root, model, model_path, revision, context_window, device
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    written = 0
+    with input_path.open(encoding="utf-8") as source, output_path.open(
+        "w", encoding="utf-8"
+    ) as destination:
+        for line_number, line in enumerate(source, start=1):
+            if not line.strip():
+                continue
+            data = json.loads(line)
+            messages, supplied_id = _parse_batch_record(data)
+            derived_id = "batch-" + sha256_text(f"{input_path.resolve()}:{line_number}:{line}")
+            record = orchestrator.run(
+                messages,
+                parameters=GenerationParameters(max_new_tokens=max_new_tokens),
+                client_request_id=supplied_id or derived_id,
+            )
+            destination.write(record.model_dump_json() + "\n")
+            written += 1
+    typer.echo(f"wrote {written} interactions to {output_path}", err=True)
+
+
+@app.command()
+def show(
+    interaction_id: Annotated[str, typer.Argument(help="Interaction UUID.")],
+    root: RootOption = Path("var"),
+) -> None:
+    """Show one persisted interaction."""
+    repository = InteractionRepository(RuntimePaths(root.resolve()).database)
+    repository.initialize()
+    record = repository.get(interaction_id)
+    if record is None:
+        typer.echo(f"interaction not found: {interaction_id}", err=True)
+        raise typer.Exit(1)
+    typer.echo(record.model_dump_json(indent=2))
+
+
+@app.command()
+def baseline(
+    output_path: Annotated[
+        Path | None, typer.Option("--output", dir_okay=False, help="Optional Markdown report.")
+    ] = None,
+    root: RootOption = Path("var"),
+    model_name: Annotated[
+        str | None, typer.Option("--model-name", help="Filter by persisted model identity.")
+    ] = None,
+) -> None:
+    """Summarize stored interactions for one local model."""
+    repository = InteractionRepository(RuntimePaths(root.resolve()).database)
+    repository.initialize()
+    try:
+        report = markdown_report(summarize(repository.list_records(model_name)))
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(report, encoding="utf-8")
+    typer.echo(report)
+
+
+def main() -> None:
+    app()
+
+
+if __name__ == "__main__":
+    main()

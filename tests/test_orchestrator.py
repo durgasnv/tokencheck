@@ -1,0 +1,80 @@
+from pathlib import Path
+
+import pytest
+
+from tokencheck.artifacts import ArtifactStore
+from tokencheck.domain import GenerationParameters, Message
+from tokencheck.generation.echo import EchoGenerator
+from tokencheck.orchestrator import InteractionOrchestrator
+from tokencheck.storage.repository import InteractionRepository
+
+
+def build_service(tmp_path: Path) -> tuple[InteractionOrchestrator, InteractionRepository]:
+    repository = InteractionRepository(tmp_path / "tokencheck.sqlite3")
+    repository.initialize()
+    service = InteractionOrchestrator(
+        repository, ArtifactStore(tmp_path / "artifacts"), EchoGenerator()
+    )
+    return service, repository
+
+
+def test_interaction_is_persisted_with_exact_counts(tmp_path: Path) -> None:
+    service, repository = build_service(tmp_path)
+    messages = (Message(role="user", content="hello 🚀"),)
+
+    record = service.run(messages, client_request_id="request-1")
+
+    assert record.generation.response == "Echo: hello 🚀"
+    assert record.tokens.serialized_input_tokens == len(record.generation.input_token_ids)
+    assert record.tokens.output_tokens == len(record.generation.output_token_ids)
+    assert repository.get(str(record.interaction_id)) == record
+    assert repository.raw_count() == 1
+
+
+def test_idempotent_replay_returns_original_record(tmp_path: Path) -> None:
+    service, repository = build_service(tmp_path)
+    messages = (Message(role="user", content="same"),)
+    first = service.run(messages, client_request_id="stable")
+    second = service.run(messages, client_request_id="stable")
+    assert first == second
+    assert repository.raw_count() == 1
+
+
+def test_request_id_cannot_be_reused_for_different_data(tmp_path: Path) -> None:
+    service, _ = build_service(tmp_path)
+    service.run((Message(role="user", content="first"),), client_request_id="stable")
+    with pytest.raises(ValueError, match="different interaction data"):
+        service.run((Message(role="user", content="second"),), client_request_id="stable")
+
+
+def test_output_limit_is_recorded(tmp_path: Path) -> None:
+    service, _ = build_service(tmp_path)
+    record = service.run(
+        (Message(role="user", content="abcdef"),),
+        GenerationParameters(max_new_tokens=5),
+        "limited",
+    )
+    assert record.generation.finish_reason == "length"
+    assert record.tokens.output_tokens <= 5
+
+
+def test_interaction_rows_are_append_only(tmp_path: Path) -> None:
+    service, repository = build_service(tmp_path)
+    record = service.run((Message(role="user", content="locked"),), client_request_id="lock")
+    with repository.connect() as connection:
+        with pytest.raises(Exception, match="append-only"):
+            connection.execute(
+                "UPDATE interactions SET status = 'changed' WHERE interaction_id = ?",
+                (str(record.interaction_id),),
+            )
+
+
+def test_prompt_and_response_artifacts_are_recoverable(tmp_path: Path) -> None:
+    service, _ = build_service(tmp_path)
+    record = service.run(
+        (Message(role="user", content="artifact"),), client_request_id="artifact"
+    )
+    assert '"content":"artifact"' in service.artifacts.get_text(
+        record.prompt_artifact_sha256
+    )
+    assert service.artifacts.get_text(record.response_artifact_sha256) == "Echo: artifact"

@@ -1,0 +1,60 @@
+import json
+from pathlib import Path
+
+from typer.testing import CliRunner
+
+from tokencheck.cli import app
+
+
+runner = CliRunner()
+
+
+def test_doctor_reports_offline_runtime(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["doctor", "--root", str(tmp_path / "var")])
+    assert result.exit_code == 0
+    report = json.loads(result.stdout)
+    assert report["network_required"] is False
+    assert "echo" in report["registered_models"]
+
+
+def test_interact_and_baseline_commands(tmp_path: Path) -> None:
+    root = tmp_path / "var"
+    interaction = runner.invoke(
+        app,
+        [
+            "interact",
+            "--root",
+            str(root),
+            "--prompt",
+            "hello",
+            "--request-id",
+            "cli-test",
+        ],
+    )
+    assert interaction.exit_code == 0, interaction.output
+    record = json.loads(interaction.stdout)
+    assert record["generation"]["response"] == "Echo: hello"
+
+    baseline = runner.invoke(app, ["baseline", "--root", str(root)])
+    assert baseline.exit_code == 0, baseline.output
+    assert "Interactions: 1" in baseline.stdout
+
+
+def test_batch_generation_is_idempotent(tmp_path: Path) -> None:
+    source = tmp_path / "input.jsonl"
+    output = tmp_path / "output.jsonl"
+    source.write_text('{"request_id":"batch-1","prompt":"hello"}\n', encoding="utf-8")
+    args = [
+        "generate",
+        "--root",
+        str(tmp_path / "var"),
+        "--input",
+        str(source),
+        "--output",
+        str(output),
+    ]
+    first = runner.invoke(app, args)
+    second = runner.invoke(app, args)
+    assert first.exit_code == 0, first.output
+    assert second.exit_code == 0, second.output
+    assert json.loads(output.read_text(encoding="utf-8"))["client_request_id"] == "batch-1"
