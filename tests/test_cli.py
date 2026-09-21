@@ -58,3 +58,26 @@ def test_batch_generation_is_idempotent(tmp_path: Path) -> None:
     assert first.exit_code == 0, first.output
     assert second.exit_code == 0, second.output
     assert json.loads(output.read_text(encoding="utf-8"))["client_request_id"] == "batch-1"
+
+
+def test_evaluate_command_uses_local_evidence(tmp_path: Path) -> None:
+    root = tmp_path / "var"
+    generated = runner.invoke(
+        app,
+        ["interact", "--root", str(root), "--prompt", "Paris is in France.", "--request-id", "eval"],
+    )
+    interaction = json.loads(generated.stdout)
+    evidence = tmp_path / "evidence.jsonl"
+    evidence.write_text(
+        json.dumps({
+            "evidence_id": "geo", "text": "Echo: Paris is in France.",
+            "source": "fixture", "source_version": "1", "authoritative": True,
+        }) + "\n",
+        encoding="utf-8",
+    )
+    result = runner.invoke(
+        app,
+        ["evaluate", "--root", str(root), interaction["interaction_id"], "--evidence", str(evidence)],
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["claims"][0]["label"] == "supported"

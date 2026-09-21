@@ -12,6 +12,11 @@ import typer
 from tokencheck import __version__
 from tokencheck.baseline import markdown_report, summarize
 from tokencheck.domain import GenerationParameters, Message
+from tokencheck.datasets.builder import DatasetBuilder
+from tokencheck.datasets.models import DatasetRelease
+from tokencheck.datasets.synthetic import generate_corruptions
+from tokencheck.domain import EvidenceDocument
+from tokencheck.evaluation.pipeline import EvaluationPipeline
 from tokencheck.generation.registry import default_registry as generator_registry
 from tokencheck.hashing import sha256_text
 from tokencheck.runtime import (
@@ -21,6 +26,9 @@ from tokencheck.runtime import (
 )
 from tokencheck.storage.repository import InteractionRepository
 from tokencheck.tokenization.registry import default_registry as tokenizer_registry
+from tokencheck.training.builder import TrainingDatasetBuilder
+from tokencheck.training.models import TrainingRunConfig
+from tokencheck.training.runner import validate_dry_run
 
 app = typer.Typer(
     name="tokencheck",
@@ -29,8 +37,12 @@ app = typer.Typer(
 )
 tokens_app = typer.Typer(help="Inspect model-specific tokenization.")
 models_app = typer.Typer(help="Inspect locally registered model adapters.")
+dataset_app = typer.Typer(help="Build qualified local datasets.")
+training_app = typer.Typer(help="Export and validate local post-training inputs.")
 app.add_typer(tokens_app, name="tokens")
 app.add_typer(models_app, name="models")
+app.add_typer(dataset_app, name="dataset")
+app.add_typer(training_app, name="training")
 
 RootOption = Annotated[
     Path,
@@ -161,6 +173,15 @@ def _parse_batch_record(data: dict[str, Any]) -> tuple[tuple[Message, ...], str 
     return messages, data.get("request_id")
 
 
+def _read_evidence(path: Path) -> tuple[EvidenceDocument, ...]:
+    with path.open(encoding="utf-8") as stream:
+        return tuple(
+            EvidenceDocument.model_validate_json(line)
+            for line in stream
+            if line.strip()
+        )
+
+
 @app.command()
 def generate(
     input_path: Annotated[Path, typer.Option("--input", exists=True, dir_okay=False)],
@@ -214,6 +235,84 @@ def show(
         typer.echo(f"interaction not found: {interaction_id}", err=True)
         raise typer.Exit(1)
     typer.echo(record.model_dump_json(indent=2))
+
+
+@app.command()
+def evaluate(
+    interaction_id: Annotated[str, typer.Argument(help="Stored interaction UUID.")],
+    evidence_path: Annotated[
+        Path, typer.Option("--evidence", exists=True, dir_okay=False, help="Local evidence JSONL.")
+    ],
+    root: RootOption = Path("var"),
+) -> None:
+    """Evaluate one interaction against explicitly supplied local evidence."""
+    repository = InteractionRepository(RuntimePaths(root.resolve()).database)
+    repository.initialize()
+    interaction = repository.get(interaction_id)
+    if interaction is None:
+        typer.echo(f"interaction not found: {interaction_id}", err=True)
+        raise typer.Exit(1)
+    evaluation = EvaluationPipeline().evaluate(interaction, _read_evidence(evidence_path))
+    repository.save_evaluation(evaluation)
+    typer.echo(evaluation.model_dump_json(indent=2))
+
+
+@dataset_app.command("build")
+def build_dataset(
+    input_path: Annotated[Path, typer.Option("--input", exists=True, dir_okay=False)],
+    output_dir: Annotated[Path, typer.Option("--output")],
+    name: Annotated[str, typer.Option("--name")],
+    version: Annotated[str, typer.Option("--version")],
+    max_per_source: Annotated[int, typer.Option("--max-per-source", min=1)] = 10_000,
+) -> None:
+    """Build a checksummed, source-isolated local dataset release."""
+    builder = DatasetBuilder(max_records_per_source=max_per_source)
+    release = builder.build(builder.load_jsonl(input_path), output_dir, name, version)
+    typer.echo(release.model_dump_json(indent=2))
+
+
+@dataset_app.command("synthesize")
+def synthesize_dataset(
+    input_path: Annotated[Path, typer.Option("--input", exists=True, dir_okay=False)],
+    output_path: Annotated[Path, typer.Option("--output")],
+) -> None:
+    """Generate transparent local synthetic error variants from source JSONL."""
+    records = DatasetBuilder().load_jsonl(input_path)
+    variants = tuple(variant for record in records for variant in generate_corruptions(record))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(
+        "".join(record.model_dump_json() + "\n" for record in variants), encoding="utf-8"
+    )
+    typer.echo(f"wrote {len(variants)} synthetic records to {output_path}")
+
+
+@training_app.command("export")
+def export_training(
+    records_path: Annotated[Path, typer.Option("--records", exists=True, dir_okay=False)],
+    dataset_manifest: Annotated[Path, typer.Option("--dataset-manifest", exists=True, dir_okay=False)],
+    output_dir: Annotated[Path, typer.Option("--output")],
+    name: Annotated[str, typer.Option("--name")],
+    version: Annotated[str, typer.Option("--version")],
+    max_completion_tokens: Annotated[int, typer.Option("--max-completion-tokens", min=1)] = 2048,
+) -> None:
+    """Export trusted local records in SFT and DPO formats."""
+    records = DatasetBuilder().load_jsonl(records_path)
+    release = DatasetRelease.model_validate_json(dataset_manifest.read_text(encoding="utf-8"))
+    training_release = TrainingDatasetBuilder(max_completion_tokens).build(
+        records, release, output_dir, name, version
+    )
+    typer.echo(training_release.model_dump_json(indent=2))
+
+
+@training_app.command("dry-run")
+def training_dry_run(
+    config_path: Annotated[Path, typer.Option("--config", exists=True, dir_okay=False)],
+    active_model_dir: Annotated[Path | None, typer.Option("--active-model-dir")] = None,
+) -> None:
+    """Validate a local training configuration without loading or modifying weights."""
+    config = TrainingRunConfig.model_validate_json(config_path.read_text(encoding="utf-8"))
+    report = validate_dry_run(config, active_model_dir)
+    typer.echo(json.dumps(report, indent=2, sort_keys=True))
 
 
 @app.command()

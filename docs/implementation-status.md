@@ -65,3 +65,48 @@ Blocked by missing local assets, not code:
 
 The echo model is an engineering reference only and must never be represented
 as a quality baseline or production model.
+
+## Phase 4 — Hallucination detection and automated feedback
+
+Implemented:
+
+- Sentence-level atomic-claim baseline.
+- Explicit local evidence records and lexical retrieval.
+- Deterministic support, contradiction, insufficient-evidence, and
+  non-factual claim labels.
+- Structured evaluator results, confidence, calibration metrics, consensus,
+  disagreement quarantine, and training eligibility policy.
+- Append-only evaluation records and a local `tokencheck evaluate` command.
+
+The lexical detector is a transparent baseline, not a replacement for a
+calibrated NLI or independent local evaluator model. Human gold-set collection,
+independent evaluator models, and threshold approval remain Phase 4 gates.
+
+## Phase 5 — Dataset qualification
+
+Implemented:
+
+- Offline JSONL import requiring source, version, license, group, and task.
+- Exact-content deduplication, contribution caps, and source-group isolation.
+- Checksummed train/validation/test exports, manifests, and data cards.
+- Explicit synthetic quantity/negation corruptions linked to their parent.
+- Local `tokencheck dataset build` and `tokencheck dataset synthesize` commands.
+
+Public datasets must still be manually provisioned and license-reviewed before
+being supplied to these commands.
+
+## Phase 6 — Post-training preparation and candidate gates
+
+Implemented:
+
+- SFT exports from gold/silver records only.
+- DPO pairs only from qualified parent records and transparent synthetic rejects.
+- Checksummed training manifests and max-completion safety filtering.
+- Local training dry-run validation that blocks nonexistent model paths and
+active-model output paths.
+- Candidate promotion policy that rejects protected-metric regressions.
+- Local `tokencheck training export` and `tokencheck training dry-run` commands.
+
+Actual LoRA/QLoRA SFT and DPO execution is intentionally gated on manually
+provisioned local weights plus the optional PyTorch, Transformers, PEFT, and TRL
+dependencies. No training is started automatically.

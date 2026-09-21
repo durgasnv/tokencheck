@@ -84,3 +84,22 @@ PYTHONPATH=src python -m tokencheck interact \
 ```
 
 The adapter uses offline loading and does not permit remote model code.
+
+## Evaluation and dataset commands
+
+All inputs below are local JSONL files; no hosted API or runtime download is
+used.
+
+```bash
+PYTHONPATH=src python -m tokencheck evaluate <interaction-id> \
+  --evidence local-evidence.jsonl
+PYTHONPATH=src python -m tokencheck dataset build \
+  --input qualified-records.jsonl --output datasets/release \
+  --name local-release --version 1
+PYTHONPATH=src python -m tokencheck dataset synthesize \
+  --input qualified-records.jsonl --output datasets/synthetic.jsonl
+PYTHONPATH=src python -m tokencheck training export \
+  --records qualified-records.jsonl \
+  --dataset-manifest datasets/release/manifest.json \
+  --output datasets/training --name local-training --version 1
+```
