@@ -10,6 +10,6 @@ var/
 mlruns/
 *.sqlite3
 *.db
-models/
-datasets/
-artifacts/
+/models/
+/datasets/
+/artifacts/
