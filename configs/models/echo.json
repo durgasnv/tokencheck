@@ -1,0 +1,10 @@
+{
+  "name": "tokencheck/echo",
+  "revision": "1",
+  "runtime": "tokencheck",
+  "tokenizer": "tokencheck/byte-chat",
+  "tokenizer_revision": "1",
+  "purpose": "Deterministic offline integration and token-count reference",
+  "quality_baseline": false,
+  "network_required": false
+}
