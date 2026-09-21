@@ -8,7 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Iterator
 
-from tokencheck.domain import InteractionRecord
+from tokencheck.domain import EvaluationRecord, InteractionRecord
 from tokencheck.hashing import canonical_json, sha256_json
 
 
@@ -203,3 +203,28 @@ class InteractionRepository:
         with self.connect() as connection:
             row = connection.execute("SELECT COUNT(*) FROM interactions").fetchone()
         return int(row[0])
+
+    def save_evaluation(self, record: EvaluationRecord) -> EvaluationRecord:
+        with self.connect() as connection:
+            connection.execute(
+                "INSERT INTO evaluations "
+                "(evaluation_id, interaction_id, created_at, hallucination_probability, "
+                "disagreement, confidence, abstained, training_eligibility, policy_version, record_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    str(record.evaluation_id), str(record.interaction_id),
+                    record.created_at.isoformat(), record.hallucination_probability,
+                    record.disagreement, record.confidence, int(record.abstained),
+                    record.training_eligibility.value, record.policy_version,
+                    record.model_dump_json(),
+                ),
+            )
+            connection.commit()
+        return record
+
+    def list_evaluations(self) -> tuple[EvaluationRecord, ...]:
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT record_json FROM evaluations ORDER BY created_at, evaluation_id"
+            ).fetchall()
+        return tuple(EvaluationRecord.model_validate_json(row[0]) for row in rows)

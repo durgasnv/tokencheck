@@ -86,6 +86,93 @@ class WorkflowStatus(StrEnum):
     FAILED = "failed"
 
 
+class ClaimLabel(StrEnum):
+    SUPPORTED = "supported"
+    CONTRADICTED = "contradicted"
+    NOT_ENOUGH_INFORMATION = "not_enough_information"
+    NON_FACTUAL = "non_factual"
+
+
+class TrainingEligibility(StrEnum):
+    GOLD = "gold_eligible"
+    SILVER = "silver_eligible"
+    ANALYSIS_ONLY = "analysis_only"
+    QUARANTINED = "quarantined"
+    REJECTED = "rejected"
+
+
+class EvidenceDocument(FrozenModel):
+    evidence_id: str
+    text: str
+    source: str
+    source_version: str
+    authoritative: bool = False
+
+
+class ClaimAssessment(FrozenModel):
+    claim_id: UUID = Field(default_factory=uuid4)
+    text: str
+    response_start: int = Field(ge=0)
+    response_end: int = Field(ge=0)
+    label: ClaimLabel
+    probabilities: dict[ClaimLabel, float]
+    evidence_ids: tuple[str, ...] = ()
+    detector_name: str
+    detector_version: str
+    explanation: str
+
+    @model_validator(mode="after")
+    def probabilities_are_valid(self) -> "ClaimAssessment":
+        if self.response_end < self.response_start:
+            raise ValueError("claim end must not precede start")
+        if not self.probabilities:
+            raise ValueError("claim probabilities are required")
+        if any(value < 0 or value > 1 for value in self.probabilities.values()):
+            raise ValueError("claim probabilities must be between zero and one")
+        if abs(sum(self.probabilities.values()) - 1.0) > 1e-6:
+            raise ValueError("claim probabilities must sum to one")
+        return self
+
+
+class QualityScores(FrozenModel):
+    correctness: float = Field(ge=0, le=4)
+    relevance: float = Field(ge=0, le=4)
+    completeness: float = Field(ge=0, le=4)
+    instruction_following: float = Field(ge=0, le=4)
+    factual_support: float = Field(ge=0, le=4)
+    style: float = Field(ge=0, le=4)
+    appropriate_uncertainty: float = Field(ge=0, le=4)
+
+
+class EvaluatorJudgment(FrozenModel):
+    evaluator_name: str
+    evaluator_version: str
+    rubric_version: str
+    scores: QualityScores
+    hallucination_probability: float = Field(ge=0, le=1)
+    confidence: float = Field(ge=0, le=1)
+    feedback: str
+    evidence_ids: tuple[str, ...] = ()
+    abstained: bool = False
+    abstention_reason: str | None = None
+
+
+class EvaluationRecord(FrozenModel):
+    evaluation_id: UUID = Field(default_factory=uuid4)
+    interaction_id: UUID
+    created_at: datetime = Field(default_factory=utc_now)
+    claims: tuple[ClaimAssessment, ...]
+    judgments: tuple[EvaluatorJudgment, ...]
+    consensus_scores: QualityScores
+    hallucination_probability: float = Field(ge=0, le=1)
+    disagreement: float = Field(ge=0, le=1)
+    confidence: float = Field(ge=0, le=1)
+    abstained: bool
+    abstention_reason: str | None = None
+    training_eligibility: TrainingEligibility
+    policy_version: str
+
+
 class InteractionRecord(FrozenModel):
     schema_version: str = "1.0.0"
     interaction_id: UUID = Field(default_factory=uuid4)
