@@ -42,6 +42,17 @@ def test_activation_rejects_mutated_artifact(tmp_path: Path) -> None:
         registry.activate("candidate", "reviewer", "should fail")
 
 
+def test_registry_rejects_unsafe_candidate_id(tmp_path: Path) -> None:
+    registry = LocalDeploymentRegistry(tmp_path / "registry")
+    artifact = tmp_path / "model.bin"
+    artifact.write_bytes(b"model")
+    with pytest.raises(ValueError, match="path-safe"):
+        registry.register(
+            "../outside", identity("candidate"), (artifact,),
+            "a" * 64, "b" * 64, "c" * 64, "d" * 64,
+        )
+
+
 def test_run_registry_is_content_addressed(tmp_path: Path) -> None:
     registry = LocalRunRegistry(tmp_path / "runs")
     manifest = RunManifest(

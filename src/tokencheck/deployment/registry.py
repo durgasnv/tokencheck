@@ -36,7 +36,8 @@ class LocalDeploymentRegistry:
         promotion_decision_hash: str,
         environment_hash: str,
     ) -> CandidateManifest:
-        if not candidate_id.strip() or not artifact_paths:
+        self._validate_candidate_id(candidate_id)
+        if not artifact_paths:
             raise ValueError("candidate ID and at least one artifact are required")
         artifacts = tuple(self._artifact(path) for path in artifact_paths)
         manifest = CandidateManifest(
@@ -57,6 +58,7 @@ class LocalDeploymentRegistry:
         return manifest
 
     def load(self, candidate_id: str) -> CandidateManifest:
+        self._validate_candidate_id(candidate_id)
         return CandidateManifest.model_validate_json(
             (self.candidates / f"{candidate_id}.json").read_text(encoding="utf-8")
         )
@@ -123,6 +125,15 @@ class LocalDeploymentRegistry:
         return ActivationRecord.model_validate_json(
             self.active_path.read_text(encoding="utf-8")
         ).candidate_id
+
+    @staticmethod
+    def _validate_candidate_id(candidate_id: str) -> None:
+        if (
+            not candidate_id.strip()
+            or candidate_id in {".", ".."}
+            or any(character in candidate_id for character in "/\\")
+        ):
+            raise ValueError("candidate ID must be a non-empty path-safe name")
 
     def _record(self, record: ActivationRecord) -> None:
         target = self.events / f"{record.created_at.strftime('%Y%m%dT%H%M%S%f')}-{record.activation_id}.json"
