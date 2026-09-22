@@ -18,6 +18,7 @@ download models at runtime, or send telemetry to remote services.
 6. [Deployment and monitoring](06-deployment-and-monitoring-process.md)
 7. [Controlled continuous learning](07-continuous-learning-process.md)
 8. [Operator runbook](08-operator-runbook.md)
+9. [Milestone validation and approval](09-milestone-validation.md)
 
 ## Lifecycle overview
 
