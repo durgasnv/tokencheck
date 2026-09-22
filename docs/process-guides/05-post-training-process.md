@@ -1,0 +1,87 @@
+# Post-training preparation process
+
+## Purpose
+
+This process creates validated SFT and DPO files, checks whether a local
+training job is launchable, and determines whether a trained candidate is safe
+to promote. TokenCheck does not automatically run training.
+
+## SFT export
+
+Supervised fine-tuning teaches the model to produce a desired response for a
+prompt. TokenCheck exports only non-synthetic records marked `gold_eligible` or
+`silver_eligible`.
+
+Each export contains the user and assistant messages plus provenance,
+evaluation ID, source, version, and eligibility tier. Analysis-only,
+quarantined, rejected, and over-limit completions are excluded.
+
+## DPO export
+
+Direct Preference Optimization needs:
+
+```text
+prompt + chosen response + rejected response
+```
+
+The current builder pairs a qualified natural parent response with explicitly
+marked synthetic corruptions. This is suitable for pipeline testing, not proof
+that the preference distribution represents real model failures. Human or
+well-calibrated preference pairs should be added before production training.
+
+## Training dry run
+
+The dry run checks:
+
+- The local model directory exists.
+- Output is not the active model directory.
+- Configuration has a model identity and training-manifest hash.
+- PyTorch, Transformers, PEFT, and TRL are installed locally.
+- Network access is not required.
+
+It does not load weights or change a model. Actual training remains an explicit
+operator action outside the automatic learning-cycle state machine.
+
+## Commands
+
+```bash
+PYTHONPATH=src python -m tokencheck training export \
+  --records qualified-records.jsonl \
+  --dataset-manifest datasets/release-v1/manifest.json \
+  --output datasets/training-v1 \
+  --name local-training --version 1
+
+PYTHONPATH=src python -m tokencheck training dry-run \
+  --config local-training-config.json \
+  --active-model-dir models/active
+```
+
+## Candidate evaluation and promotion
+
+Compare the candidate and incumbent on the identical frozen suite. A metric has
+a direction: accuracy is higher-is-better, while hallucination rate and latency
+are lower-is-better. The promotion policy requires the primary metric to meet
+its improvement threshold and rejects any protected metric regression beyond
+its allowance.
+
+Recommended protected dimensions include critical hallucination rate, safety,
+human-anchor performance, calibration, refusals, output tokens, latency, and
+memory.
+
+## Validation
+
+- Re-tokenize training examples with the base model tokenizer.
+- Confirm assistant-only loss masks when using conversational SFT.
+- Balance sources, tasks, lengths, languages, and eligibility tiers.
+- Compare equal-data and equal-compute baselines.
+- Run multiple seeds when affordable.
+- Test general capabilities and memorization.
+- Retain the base model and every adapter for rollback.
+
+## Common failures
+
+- Training directly on a judge's unvalidated correction.
+- Learning verbosity because longer answers receive higher scores.
+- Treating synthetic rejected answers as naturally representative.
+- Writing training output into the active model directory.
+- Promoting on an aggregate score despite a protected regression.
