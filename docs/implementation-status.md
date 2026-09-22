@@ -145,3 +145,24 @@ Implemented:
 The system coordinates approved artifacts but never launches a training run or
 activates its result automatically. M6 remains a governance gate requiring
 multiple successful human-approved cycles.
+
+## Milestone validation tooling
+
+Implemented after Phases 0–8:
+
+- Immutable milestone evidence packages with SHA-256 artifact hashes.
+- Role-specific approvals tied to the current evidence ID.
+- Protection against stale evidence and duplicate role approval.
+- Gate reports distinguishing pending, ready-for-approval, and approved states.
+- Reviewer-attributed golden token fixtures and consumed-token verification.
+- Append-only independent human claim annotations and adjudications.
+- Inter-annotator agreement, Brier score, expected calibration error, and
+  configurable M2 calibration gates.
+- Local `milestone`, `tokens capture-fixture`, `tokens verify-fixtures`, and
+  `annotation` commands.
+
+Current external prerequisites remain unchanged: a project owner must approve
+M0, real local model assets are required for the production M1 report, and a
+human-annotated gold set plus independent local evaluators are required for M2.
+The tooling records evidence but cannot legitimately create those approvals or
+human judgments itself.
