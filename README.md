@@ -31,6 +31,7 @@ training.
 - [Research and engineering plan](docs/research-plan/README.md)
 - [Dataset and storage schema](docs/data-schema.md)
 - [Implementation status](docs/implementation-status.md)
+- [Beginner-oriented process handbook](docs/process-guides/README.md)
 
 ## Proposed workflow
 
