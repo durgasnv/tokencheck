@@ -108,3 +108,34 @@ def test_monitor_cli_contains_only_aggregate_fields(tmp_path: Path) -> None:
     report = json.loads(result.stdout)
     assert report["interactions"] == 0
     assert "prompt" not in report
+
+
+def test_milestone_cli_requires_approval_after_evidence(tmp_path: Path) -> None:
+    registry = tmp_path / "milestones"
+    artifact = tmp_path / "spec.md"
+    artifact.write_text("spec", encoding="utf-8")
+    evidence = runner.invoke(
+        app,
+        ["milestone", "evidence", "M0", "--registry-root", str(registry),
+         "--artifact", str(artifact), "--summary", "ready", "--submitted-by", "engineer"],
+    )
+    assert evidence.exit_code == 0, evidence.output
+    status = runner.invoke(
+        app, ["milestone", "status", "M0", "--registry-root", str(registry)]
+    )
+    assert json.loads(status.stdout)[0]["status"] == "ready_for_approval"
+
+
+def test_token_fixture_cli_round_trip(tmp_path: Path) -> None:
+    fixtures = tmp_path / "fixtures.jsonl"
+    captured = runner.invoke(
+        app,
+        ["tokens", "capture-fixture", "--prompt", "café", "--fixture-id", "one",
+         "--reviewed-by", "reviewer", "--output", str(fixtures)],
+    )
+    assert captured.exit_code == 0, captured.output
+    verified = runner.invoke(
+        app, ["tokens", "verify-fixtures", "--fixtures", str(fixtures)]
+    )
+    assert verified.exit_code == 0, verified.output
+    assert json.loads(verified.stdout)["passed"] is True

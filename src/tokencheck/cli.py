@@ -10,6 +10,15 @@ from typing import Annotated, Any
 import typer
 
 from tokencheck import __version__
+from tokencheck.annotation.calibration import evaluate_calibration_gate
+from tokencheck.annotation.models import (
+    AdjudicatedClaim,
+    CalibrationGateConfig,
+    EvaluatorPrediction,
+    HumanClaimAnnotation,
+)
+from tokencheck.annotation.reliability import agreement_report
+from tokencheck.annotation.store import AnnotationStore
 from tokencheck.baseline import markdown_report, summarize
 from tokencheck.continuous.cycle import LearningCycleRegistry
 from tokencheck.continuous.models import CycleStage, SelectionCandidate
@@ -24,6 +33,8 @@ from tokencheck.domain import EvidenceDocument
 from tokencheck.evaluation.pipeline import EvaluationPipeline
 from tokencheck.generation.registry import default_registry as generator_registry
 from tokencheck.hashing import sha256_text
+from tokencheck.governance.models import Milestone
+from tokencheck.governance.registry import MilestoneRegistry
 from tokencheck.monitoring.report import build_report
 from tokencheck.runtime import (
     RuntimePaths,
@@ -35,6 +46,11 @@ from tokencheck.tokenization.registry import default_registry as tokenizer_regis
 from tokencheck.training.builder import TrainingDatasetBuilder
 from tokencheck.training.models import TrainingRunConfig
 from tokencheck.training.runner import validate_dry_run
+from tokencheck.verification.tokens import (
+    TokenGoldenFixture,
+    capture_fixture,
+    verify_token_fixtures,
+)
 
 app = typer.Typer(
     name="tokencheck",
@@ -48,6 +64,8 @@ training_app = typer.Typer(help="Export and validate local post-training inputs.
 deployment_app = typer.Typer(help="Manage verified local model activation and rollback.")
 cycle_app = typer.Typer(help="Manage guarded continuous-learning cycles.")
 audit_app = typer.Typer(help="Select delayed records for human audit.")
+milestone_app = typer.Typer(help="Manage immutable milestone evidence and approvals.")
+annotation_app = typer.Typer(help="Manage local human annotations and calibration.")
 app.add_typer(tokens_app, name="tokens")
 app.add_typer(models_app, name="models")
 app.add_typer(dataset_app, name="dataset")
@@ -55,6 +73,8 @@ app.add_typer(training_app, name="training")
 app.add_typer(deployment_app, name="deployment")
 app.add_typer(cycle_app, name="cycle")
 app.add_typer(audit_app, name="audit")
+app.add_typer(milestone_app, name="milestone")
+app.add_typer(annotation_app, name="annotation")
 
 RootOption = Annotated[
     Path,
@@ -85,6 +105,22 @@ def _orchestrator(
     return build_huggingface_orchestrator(
         root, model_path, revision, context_window, device
     )
+
+
+def _verification_generator(
+    model: str,
+    model_path: Path | None,
+    revision: str,
+    context_window: int,
+    device: str,
+):
+    if model_path is None:
+        return generator_registry().create(model)
+    if model != "huggingface-local":
+        raise typer.BadParameter("--model-path requires --model huggingface-local")
+    from tokencheck.generation.huggingface import HuggingFaceLocalGenerator
+
+    return HuggingFaceLocalGenerator(model_path, revision, context_window, device)
 
 
 @app.command("init")
@@ -145,6 +181,49 @@ def inspect_tokens(
         "context_window": tokenizer.context_window,
     }
     typer.echo(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+
+
+@tokens_app.command("capture-fixture")
+def capture_token_fixture(
+    prompt: Annotated[str, typer.Option("--prompt")],
+    fixture_id: Annotated[str, typer.Option("--fixture-id")],
+    reviewed_by: Annotated[str, typer.Option("--reviewed-by")],
+    output_path: Annotated[Path, typer.Option("--output")],
+    system: Annotated[str | None, typer.Option("--system")] = None,
+    model: Annotated[str, typer.Option("--model")] = "echo",
+    model_path: Annotated[Path | None, typer.Option("--model-path", exists=True, file_okay=False)] = None,
+    revision: Annotated[str, typer.Option("--revision")] = "local",
+    context_window: Annotated[int, typer.Option("--context-window", min=1)] = 8192,
+    device: Annotated[str, typer.Option("--device")] = "cpu",
+) -> None:
+    """Capture a reviewer-attributed golden token fixture from a local model."""
+    generator = _verification_generator(model, model_path, revision, context_window, device)
+    fixture = capture_fixture(fixture_id, _messages(prompt, system), generator, reviewed_by)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("a", encoding="utf-8") as stream:
+        stream.write(fixture.model_dump_json() + "\n")
+    typer.echo(fixture.model_dump_json(indent=2))
+
+
+@tokens_app.command("verify-fixtures")
+def verify_token_fixture_file(
+    fixture_path: Annotated[Path, typer.Option("--fixtures", exists=True, dir_okay=False)],
+    model: Annotated[str, typer.Option("--model")] = "echo",
+    model_path: Annotated[Path | None, typer.Option("--model-path", exists=True, file_okay=False)] = None,
+    revision: Annotated[str, typer.Option("--revision")] = "local",
+    context_window: Annotated[int, typer.Option("--context-window", min=1)] = 8192,
+    device: Annotated[str, typer.Option("--device")] = "cpu",
+) -> None:
+    """Verify golden token fixtures against the IDs consumed by a local model."""
+    with fixture_path.open(encoding="utf-8") as stream:
+        fixtures = tuple(
+            TokenGoldenFixture.model_validate_json(line) for line in stream if line.strip()
+        )
+    generator = _verification_generator(model, model_path, revision, context_window, device)
+    report = verify_token_fixtures(generator, fixtures)
+    typer.echo(report.model_dump_json(indent=2))
+    if not report.passed:
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -506,6 +585,96 @@ def advance_cycle(
         cycle_id, stage, actor, reason, evidence
     )
     typer.echo(state.model_dump_json(indent=2))
+
+
+@milestone_app.command("evidence")
+def submit_milestone_evidence(
+    milestone: Annotated[Milestone, typer.Argument()],
+    artifact: Annotated[list[Path], typer.Option("--artifact", exists=True, dir_okay=False)],
+    summary: Annotated[str, typer.Option("--summary")],
+    submitted_by: Annotated[str, typer.Option("--submitted-by")],
+    registry_root: Annotated[Path, typer.Option("--registry-root")] = Path("var/milestones"),
+) -> None:
+    evidence = MilestoneRegistry(registry_root).submit_evidence(
+        milestone, tuple(artifact), summary, submitted_by
+    )
+    typer.echo(evidence.model_dump_json(indent=2))
+
+
+@milestone_app.command("approve")
+def approve_milestone(
+    milestone: Annotated[Milestone, typer.Argument()],
+    evidence_id: Annotated[str, typer.Option("--evidence-id")],
+    role: Annotated[str, typer.Option("--role")],
+    actor: Annotated[str, typer.Option("--actor")],
+    decision: Annotated[str, typer.Option("--decision")],
+    registry_root: Annotated[Path, typer.Option("--registry-root")] = Path("var/milestones"),
+) -> None:
+    approval = MilestoneRegistry(registry_root).approve(
+        milestone, evidence_id, role, actor, decision
+    )
+    typer.echo(approval.model_dump_json(indent=2))
+
+
+@milestone_app.command("status")
+def milestone_status(
+    milestone: Annotated[Milestone | None, typer.Argument()] = None,
+    registry_root: Annotated[Path, typer.Option("--registry-root")] = Path("var/milestones"),
+) -> None:
+    registry = MilestoneRegistry(registry_root)
+    milestones = (milestone,) if milestone else tuple(Milestone)
+    typer.echo(json.dumps(
+        [registry.report(item).model_dump(mode="json") for item in milestones], indent=2
+    ))
+
+
+@annotation_app.command("add")
+def add_annotation(
+    input_path: Annotated[Path, typer.Option("--input", exists=True, dir_okay=False)],
+    annotation_root: Annotated[Path, typer.Option("--annotation-root")] = Path("var/annotations"),
+) -> None:
+    annotation = HumanClaimAnnotation.model_validate_json(input_path.read_text(encoding="utf-8"))
+    typer.echo(AnnotationStore(annotation_root).add_annotation(annotation).model_dump_json(indent=2))
+
+
+@annotation_app.command("adjudicate")
+def adjudicate_annotation(
+    input_path: Annotated[Path, typer.Option("--input", exists=True, dir_okay=False)],
+    annotation_root: Annotated[Path, typer.Option("--annotation-root")] = Path("var/annotations"),
+) -> None:
+    adjudication = AdjudicatedClaim.model_validate_json(input_path.read_text(encoding="utf-8"))
+    typer.echo(AnnotationStore(annotation_root).add_adjudication(adjudication).model_dump_json(indent=2))
+
+
+@annotation_app.command("agreement")
+def annotation_agreement(
+    annotation_root: Annotated[Path, typer.Option("--annotation-root")] = Path("var/annotations"),
+) -> None:
+    store = AnnotationStore(annotation_root)
+    typer.echo(agreement_report(store.list_annotations()).model_dump_json(indent=2))
+
+
+@annotation_app.command("calibrate")
+def calibrate_evaluator(
+    predictions_path: Annotated[Path, typer.Option("--predictions", exists=True, dir_okay=False)],
+    config_path: Annotated[Path, typer.Option("--config", exists=True, dir_okay=False)],
+    annotation_root: Annotated[Path, typer.Option("--annotation-root")] = Path("var/annotations"),
+) -> None:
+    store = AnnotationStore(annotation_root)
+    with predictions_path.open(encoding="utf-8") as stream:
+        predictions = tuple(
+            EvaluatorPrediction.model_validate_json(line) for line in stream if line.strip()
+        )
+    config = CalibrationGateConfig.model_validate_json(config_path.read_text(encoding="utf-8"))
+    report = evaluate_calibration_gate(
+        predictions,
+        store.list_adjudications(),
+        agreement_report(store.list_annotations()),
+        config,
+    )
+    typer.echo(report.model_dump_json(indent=2))
+    if not report.passed:
+        raise typer.Exit(1)
 
 
 def main() -> None:
