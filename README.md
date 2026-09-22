@@ -103,3 +103,22 @@ PYTHONPATH=src python -m tokencheck training export \
   --dataset-manifest datasets/release/manifest.json \
   --output datasets/training --name local-training --version 1
 ```
+
+## Deployment and learning-cycle commands
+
+```bash
+PYTHONPATH=src python -m tokencheck monitor
+PYTHONPATH=src python -m tokencheck deployment register --help
+PYTHONPATH=src python -m tokencheck deployment verify <candidate-id>
+PYTHONPATH=src python -m tokencheck deployment activate <candidate-id> \
+  --approved-by reviewer --reason "all protected gates passed"
+PYTHONPATH=src python -m tokencheck deployment rollback \
+  --approved-by reviewer --reason "protected metric regression"
+PYTHONPATH=src python -m tokencheck audit select --help
+PYTHONPATH=src python -m tokencheck cycle create cycle-001 \
+  --actor operator --reason "start approved learning batch"
+PYTHONPATH=src python -m tokencheck cycle advance --help
+```
+
+Cycle commands only record validated state transitions. They do not launch
+training or deployment automatically.

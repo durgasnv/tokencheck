@@ -110,3 +110,38 @@ active-model output paths.
 Actual LoRA/QLoRA SFT and DPO execution is intentionally gated on manually
 provisioned local weights plus the optional PyTorch, Transformers, PEFT, and TRL
 dependencies. No training is started automatically.
+
+## Phase 7 — Local deployment and monitoring
+
+Implemented:
+
+- Content-addressed local experiment manifests.
+- Candidate manifests covering model identity, artifacts, run, evaluation,
+  promotion decision, and environment hashes.
+- Artifact checksum verification before canary, activation, or rollback.
+- Atomic active-model pointer replacement and append-only activation events.
+- Explicit approver and reason requirements.
+- Bounded local workload replay.
+- Privacy-safe aggregate monitoring and drift alerts.
+- Local `deployment` and `monitor` CLI commands.
+
+A real M5 pass still requires a provisioned candidate model, representative
+workload replay, capacity measurements, and an operator-approved rollback drill.
+
+## Phase 8 — Controlled continuous learning
+
+Implemented:
+
+- Delayed audit selection prioritized by risk, uncertainty, disagreement, and
+  novelty, with source and generator caps.
+- Separate evaluator-calibration drift checks.
+- Append-only learning-cycle events and atomic current state.
+- Strict stage ordering from collection through audit, calibration, frozen
+  dataset, training, evaluation, replay, approval, and activation.
+- Mandatory evidence fields and human approval records for transitions.
+- Terminal stop and rollback states.
+- Local `audit select` and `cycle` CLI commands.
+
+The system coordinates approved artifacts but never launches a training run or
+activates its result automatically. M6 remains a governance gate requiring
+multiple successful human-approved cycles.

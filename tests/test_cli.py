@@ -81,3 +81,30 @@ def test_evaluate_command_uses_local_evidence(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["claims"][0]["label"] == "supported"
+
+
+def test_cycle_cli_rejects_skipping_required_stages(tmp_path: Path) -> None:
+    cycles = tmp_path / "cycles"
+    created = runner.invoke(
+        app,
+        ["cycle", "create", "cycle-1", "--cycles-root", str(cycles),
+         "--actor", "operator", "--reason", "start"],
+    )
+    assert created.exit_code == 0, created.output
+    evidence = tmp_path / "evidence.json"
+    evidence.write_text("{}", encoding="utf-8")
+    skipped = runner.invoke(
+        app,
+        ["cycle", "advance", "cycle-1", "--cycles-root", str(cycles),
+         "--stage", "trained", "--actor", "operator", "--reason", "skip",
+         "--evidence", str(evidence)],
+    )
+    assert skipped.exit_code != 0
+
+
+def test_monitor_cli_contains_only_aggregate_fields(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["monitor", "--root", str(tmp_path / "var")])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    assert report["interactions"] == 0
+    assert "prompt" not in report

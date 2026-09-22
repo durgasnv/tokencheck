@@ -11,6 +11,11 @@ import typer
 
 from tokencheck import __version__
 from tokencheck.baseline import markdown_report, summarize
+from tokencheck.continuous.cycle import LearningCycleRegistry
+from tokencheck.continuous.models import CycleStage, SelectionCandidate
+from tokencheck.continuous.selection import AuditSelectionPolicy
+from tokencheck.deployment.models import DeploymentMode
+from tokencheck.deployment.registry import LocalDeploymentRegistry
 from tokencheck.domain import GenerationParameters, Message
 from tokencheck.datasets.builder import DatasetBuilder
 from tokencheck.datasets.models import DatasetRelease
@@ -19,6 +24,7 @@ from tokencheck.domain import EvidenceDocument
 from tokencheck.evaluation.pipeline import EvaluationPipeline
 from tokencheck.generation.registry import default_registry as generator_registry
 from tokencheck.hashing import sha256_text
+from tokencheck.monitoring.report import build_report
 from tokencheck.runtime import (
     RuntimePaths,
     build_huggingface_orchestrator,
@@ -39,10 +45,16 @@ tokens_app = typer.Typer(help="Inspect model-specific tokenization.")
 models_app = typer.Typer(help="Inspect locally registered model adapters.")
 dataset_app = typer.Typer(help="Build qualified local datasets.")
 training_app = typer.Typer(help="Export and validate local post-training inputs.")
+deployment_app = typer.Typer(help="Manage verified local model activation and rollback.")
+cycle_app = typer.Typer(help="Manage guarded continuous-learning cycles.")
+audit_app = typer.Typer(help="Select delayed records for human audit.")
 app.add_typer(tokens_app, name="tokens")
 app.add_typer(models_app, name="models")
 app.add_typer(dataset_app, name="dataset")
 app.add_typer(training_app, name="training")
+app.add_typer(deployment_app, name="deployment")
+app.add_typer(cycle_app, name="cycle")
+app.add_typer(audit_app, name="audit")
 
 RootOption = Annotated[
     Path,
@@ -337,6 +349,163 @@ def baseline(
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(report, encoding="utf-8")
     typer.echo(report)
+
+
+@app.command("monitor")
+def monitor_report(root: RootOption = Path("var")) -> None:
+    """Print privacy-safe aggregate metrics from the local ledger."""
+    repository = InteractionRepository(RuntimePaths(root.resolve()).database)
+    repository.initialize()
+    report = build_report(repository.list_records(), repository.list_evaluations())
+    typer.echo(report.model_dump_json(indent=2))
+
+
+@deployment_app.command("register")
+def register_candidate(
+    candidate_id: Annotated[str, typer.Option("--candidate-id")],
+    artifact: Annotated[list[Path], typer.Option("--artifact", exists=True, dir_okay=False)],
+    model_name: Annotated[str, typer.Option("--model-name")],
+    model_revision: Annotated[str, typer.Option("--model-revision")],
+    run_hash: Annotated[str, typer.Option("--run-hash")],
+    evaluation_hash: Annotated[str, typer.Option("--evaluation-hash")],
+    promotion_hash: Annotated[str, typer.Option("--promotion-hash")],
+    environment_hash: Annotated[str, typer.Option("--environment-hash")],
+    registry_root: Annotated[Path, typer.Option("--registry-root")] = Path("var/deployment"),
+) -> None:
+    """Register immutable metadata for a local candidate and its artifacts."""
+    registry = LocalDeploymentRegistry(registry_root)
+    manifest = registry.register(
+        candidate_id,
+        ModelIdentity(
+            name=model_name,
+            revision=model_revision,
+            runtime="local",
+            runtime_version=__version__,
+        ),
+        tuple(artifact),
+        run_hash,
+        evaluation_hash,
+        promotion_hash,
+        environment_hash,
+    )
+    typer.echo(manifest.model_dump_json(indent=2))
+
+
+@deployment_app.command("verify")
+def verify_candidate(
+    candidate_id: Annotated[str, typer.Argument()],
+    registry_root: Annotated[Path, typer.Option("--registry-root")] = Path("var/deployment"),
+) -> None:
+    """Verify all registered local artifacts against their checksums."""
+    verified = LocalDeploymentRegistry(registry_root).verify(candidate_id)
+    typer.echo(json.dumps({"candidate_id": candidate_id, "verified": verified}))
+    if not verified:
+        raise typer.Exit(1)
+
+
+@deployment_app.command("activate")
+def activate_candidate(
+    candidate_id: Annotated[str, typer.Argument()],
+    approved_by: Annotated[str, typer.Option("--approved-by")],
+    reason: Annotated[str, typer.Option("--reason")],
+    mode: Annotated[DeploymentMode, typer.Option("--mode")] = DeploymentMode.ACTIVE,
+    registry_root: Annotated[Path, typer.Option("--registry-root")] = Path("var/deployment"),
+) -> None:
+    """Explicitly activate or canary a verified candidate."""
+    record = LocalDeploymentRegistry(registry_root).activate(
+        candidate_id, approved_by, reason, mode
+    )
+    typer.echo(record.model_dump_json(indent=2))
+
+
+@deployment_app.command("rollback")
+def rollback_candidate(
+    approved_by: Annotated[str, typer.Option("--approved-by")],
+    reason: Annotated[str, typer.Option("--reason")],
+    registry_root: Annotated[Path, typer.Option("--registry-root")] = Path("var/deployment"),
+) -> None:
+    """Explicitly roll back to the verified previous local candidate."""
+    record = LocalDeploymentRegistry(registry_root).rollback(approved_by, reason)
+    typer.echo(record.model_dump_json(indent=2))
+
+
+@deployment_app.command("status")
+def deployment_status(
+    registry_root: Annotated[Path, typer.Option("--registry-root")] = Path("var/deployment"),
+) -> None:
+    typer.echo(json.dumps({
+        "active_candidate_id": LocalDeploymentRegistry(registry_root).current_candidate_id()
+    }, indent=2))
+
+
+@audit_app.command("select")
+def select_audit_records(
+    input_path: Annotated[Path, typer.Option("--input", exists=True, dir_okay=False)],
+    output_path: Annotated[Path, typer.Option("--output")],
+    limit: Annotated[int, typer.Option("--limit", min=1)],
+    minimum_age_hours: Annotated[int, typer.Option("--minimum-age-hours", min=0)] = 24,
+    max_per_source: Annotated[int, typer.Option("--max-per-source", min=1)] = 20,
+    max_per_generator: Annotated[int, typer.Option("--max-per-generator", min=1)] = 50,
+) -> None:
+    """Select delayed, bounded high-value records for human audit."""
+    from datetime import timedelta
+
+    with input_path.open(encoding="utf-8") as stream:
+        candidates = tuple(
+            SelectionCandidate.model_validate_json(line) for line in stream if line.strip()
+        )
+    policy = AuditSelectionPolicy(
+        minimum_age=timedelta(hours=minimum_age_hours),
+        max_per_source=max_per_source,
+        max_per_generator=max_per_generator,
+    )
+    selected = policy.select(candidates, limit)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(
+        "".join(item.model_dump_json() + "\n" for item in selected), encoding="utf-8"
+    )
+    typer.echo(json.dumps({"selected": len(selected), "output": str(output_path)}, indent=2))
+
+
+@cycle_app.command("create")
+def create_cycle(
+    cycle_id: Annotated[str, typer.Argument()],
+    actor: Annotated[str, typer.Option("--actor")],
+    reason: Annotated[str, typer.Option("--reason")],
+    cycles_root: Annotated[Path, typer.Option("--cycles-root")] = Path("var/cycles"),
+) -> None:
+    state = LearningCycleRegistry(cycles_root).create(cycle_id, actor, reason)
+    typer.echo(state.model_dump_json(indent=2))
+
+
+@cycle_app.command("status")
+def cycle_status(
+    cycle_id: Annotated[str, typer.Argument()],
+    cycles_root: Annotated[Path, typer.Option("--cycles-root")] = Path("var/cycles"),
+) -> None:
+    registry = LearningCycleRegistry(cycles_root)
+    typer.echo(json.dumps({
+        "state": registry.load(cycle_id).model_dump(mode="json"),
+        "events": [event.model_dump(mode="json") for event in registry.events(cycle_id)],
+    }, ensure_ascii=False, indent=2))
+
+
+@cycle_app.command("advance")
+def advance_cycle(
+    cycle_id: Annotated[str, typer.Argument()],
+    stage: Annotated[CycleStage, typer.Option("--stage")],
+    actor: Annotated[str, typer.Option("--actor")],
+    reason: Annotated[str, typer.Option("--reason")],
+    evidence_path: Annotated[
+        Path, typer.Option("--evidence", exists=True, dir_okay=False)
+    ],
+    cycles_root: Annotated[Path, typer.Option("--cycles-root")] = Path("var/cycles"),
+) -> None:
+    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    state = LearningCycleRegistry(cycles_root).advance(
+        cycle_id, stage, actor, reason, evidence
+    )
+    typer.echo(state.model_dump_json(indent=2))
 
 
 def main() -> None:
