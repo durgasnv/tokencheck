@@ -18,9 +18,12 @@ SHA-256 hash of a human-adjudication artifact and silver records must contain
 the SHA-256 hash of a calibrated evaluator-consensus artifact. Those hashes
 must be part of the currently approved M2 evidence package.
 
-Each export contains the user and assistant messages plus provenance,
-evaluation ID, qualification, source, version, and eligibility tier.
-Analysis-only, quarantined, rejected, and over-limit completions are excluded.
+Each SFT export stores the user conversation in `prompt` and the approved
+assistant answer in `completion`, plus provenance, evaluation ID,
+qualification, source, version, and eligibility tier. The trainer uses
+completion-only loss: prediction errors are scored on the assistant completion,
+not on the user prompt. Analysis-only, quarantined, rejected, and over-limit
+completions are excluded.
 
 The exporter does not accept a second records file. It reads the train,
 validation, and test files named by the dataset manifest and verifies their

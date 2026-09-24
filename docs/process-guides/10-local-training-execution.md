@@ -111,8 +111,8 @@ protected-slice comparisons, replay, M4 review, and later deployment gates.
 ## Important limitations
 
 - QLoRA and quantized optimizer configuration are not implemented yet.
-- The current runner uses TRL's supported conversational SFT and standard DPO
-  record formats.
+- SFT uses TRL's conversational prompt/completion format with completion-only
+  loss; DPO uses the standard prompt/chosen/rejected format.
 - Hardware capacity is not estimated automatically before model loading.
 - A successful command proves execution and artifact integrity, not factuality
   improvement or safety.

@@ -113,6 +113,8 @@ Implemented:
   and artifact integrity, record structure, and protected model paths.
 - Explicit offline SFT and DPO execution using local Transformers, PEFT, and TRL
   assets, atomic output staging, metric capture, and artifact hashing.
+- Conversational prompt/completion SFT exports with explicit completion-only
+  loss, preventing prompt tokens from becoming training targets.
 - Candidate promotion policy that rejects protected-metric regressions.
 - Local `tokencheck training export`, `training dry-run`, and `training run`
   commands.
