@@ -120,6 +120,8 @@ The canonical JSONL/Parquet export should follow this structure:
     "dataset_version": "string",
     "split": "train",
     "training_eligibility": "quarantined",
+    "qualification_id": "sha256 or null",
+    "qualification_source": "human_adjudication, calibrated_evaluator_consensus, or null",
     "code_revision": "git sha",
     "content_hash": "sha256",
     "pii_status": "not_scanned",
@@ -161,6 +163,11 @@ database stores their paths, hashes, media types, sizes, and retention state.
 - `analysis_only`: useful for research but not training.
 - `quarantined`: uncertain, disputed, unverified, or out of distribution.
 - `rejected`: corrupted, duplicated, policy-invalid, or contaminated.
+
+A gold record must reference the SHA-256 hash of a human-adjudication artifact.
+A silver record must reference the SHA-256 hash of a calibrated evaluator
+consensus artifact. The referenced hash must occur in the approved M2 evidence
+package. Other eligibility states cannot carry a training qualification.
 
 Eligibility changes must be stored as events with the responsible rule or
 reviewer and must never destroy the original labels.

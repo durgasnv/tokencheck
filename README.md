@@ -100,10 +100,14 @@ PYTHONPATH=src python -m tokencheck dataset build \
 PYTHONPATH=src python -m tokencheck dataset synthesize \
   --input qualified-records.jsonl --output datasets/synthetic.jsonl
 PYTHONPATH=src python -m tokencheck training export \
-  --records qualified-records.jsonl \
   --dataset-manifest datasets/release/manifest.json \
+  --milestone-registry var/milestones \
   --output datasets/training --name local-training --version 1
 ```
+
+Training export reads only the checksummed files named by the frozen dataset
+manifest. It requires approved M2 evaluator-calibration evidence, approved M3
+dataset evidence, and qualification hashes for every gold or silver record.
 
 ## Deployment and learning-cycle commands
 

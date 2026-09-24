@@ -102,6 +102,11 @@ Implemented:
 - SFT exports from gold/silver records only.
 - DPO pairs only from qualified parent records and transparent synthetic rejects.
 - Checksummed training manifests and max-completion safety filtering.
+- Frozen-release verification covering manifest hashes, artifact checksums,
+  record counts, split placement, unique IDs, sources, and eligibility counts.
+- Gold and silver qualification provenance bound to approved M2 evidence.
+- Training admission requiring approved M2 and M3 gates, with the exact dataset
+  manifest included in M3 evidence.
 - Local training dry-run validation that blocks nonexistent model paths and
 active-model output paths.
 - Candidate promotion policy that rejects protected-metric regressions.

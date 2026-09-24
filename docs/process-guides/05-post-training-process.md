@@ -12,9 +12,19 @@ Supervised fine-tuning teaches the model to produce a desired response for a
 prompt. TokenCheck exports only non-synthetic records marked `gold_eligible` or
 `silver_eligible`.
 
+The eligibility string alone is not trusted. Gold records must contain the
+SHA-256 hash of a human-adjudication artifact and silver records must contain
+the SHA-256 hash of a calibrated evaluator-consensus artifact. Those hashes
+must be part of the currently approved M2 evidence package.
+
 Each export contains the user and assistant messages plus provenance,
-evaluation ID, source, version, and eligibility tier. Analysis-only,
-quarantined, rejected, and over-limit completions are excluded.
+evaluation ID, qualification, source, version, and eligibility tier.
+Analysis-only, quarantined, rejected, and over-limit completions are excluded.
+
+The exporter does not accept a second records file. It reads the train,
+validation, and test files named by the dataset manifest and verifies their
+checksums, counts, split placement, identifiers, sources, and eligibility
+totals. M3 must be approved and its evidence must contain that exact manifest.
 
 ## DPO export
 
@@ -46,8 +56,8 @@ operator action outside the automatic learning-cycle state machine.
 
 ```bash
 PYTHONPATH=src python -m tokencheck training export \
-  --records qualified-records.jsonl \
   --dataset-manifest datasets/release-v1/manifest.json \
+  --milestone-registry var/milestones \
   --output datasets/training-v1 \
   --name local-training --version 1
 
@@ -55,6 +65,12 @@ PYTHONPATH=src python -m tokencheck training dry-run \
   --config local-training-config.json \
   --active-model-dir models/active
 ```
+
+Before running the export, use the milestone commands described in
+`09-milestone-validation.md` to approve M2 and M3. Include each qualification
+artifact in M2 evidence and `datasets/release-v1/manifest.json` in M3 evidence.
+The generated training manifest records both evidence IDs so reviewers can
+reconstruct the admission decision.
 
 ## Candidate evaluation and promotion
 
@@ -81,6 +97,8 @@ memory.
 ## Common failures
 
 - Training directly on a judge's unvalidated correction.
+- Marking a record gold or silver without an approved qualification artifact.
+- Supplying records that differ from the frozen dataset release.
 - Learning verbosity because longer answers receive higher scores.
 - Treating synthetic rejected answers as naturally representative.
 - Writing training output into the active model directory.

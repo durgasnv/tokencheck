@@ -56,19 +56,24 @@ PYTHONPATH=src python -m tokencheck dataset build \
 ```
 
 Review `manifest.json` and `DATA_CARD.md`. Verify source licenses and split
-isolation before approving the release.
+isolation before approving the release. Approve M2 with the human-adjudication
+and calibrated-consensus artifacts used by trusted records. Approve M3 with
+the exact `manifest.json` file as evidence.
 
 ## 6. Export training data
 
 ```bash
 PYTHONPATH=src python -m tokencheck training export \
-  --records records.jsonl \
   --dataset-manifest datasets/release-v1/manifest.json \
+  --milestone-registry var/milestones \
   --output datasets/training-v1 --name training --version 1
 ```
 
-Review excluded counts and inspect SFT/DPO examples. Run a dry check against a
-manually provisioned model path before starting any external training command.
+The export fails if M2 or M3 is unapproved, the release has changed, or a
+trusted record's qualification hash is absent from M2 evidence. Review the
+recorded evidence IDs and excluded counts, then inspect SFT/DPO examples. Run a
+dry check against a manually provisioned model path before starting any
+external training command.
 
 ## 7. Evaluate a trained candidate
 
