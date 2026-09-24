@@ -8,6 +8,8 @@ Implemented:
 - Multidimensional response rubric.
 - Phase 0–3 success criteria.
 - Local-only/no-API and append-only-ledger architecture decisions.
+- Local CPU, memory, disk, and supported-accelerator inspection.
+- Dated local hardware baseline with explicit WSL and capacity limitations.
 
 Project-owner approval of these artifacts remains the M0 governance gate.
 
@@ -50,6 +52,9 @@ Implemented:
 - Generator protocol and registry.
 - Deterministic echo reference generator for end-to-end testing.
 - Optional offline Hugging Face generator for manually provisioned assets.
+- Target-model candidate manifests with license and capacity provenance.
+- Streaming model-asset checksums, essential-asset validation, remote-code and
+  symlink rejection, and hardware compatibility reports.
 - Local interaction, JSONL batch, token inspection, model listing, record
   display, doctor, and baseline-report CLI commands.
 - Transactional persistence, deterministic idempotent replay, and operational
@@ -172,10 +177,11 @@ Implemented after Phases 0–8:
 - Inter-annotator agreement, Brier score, expected calibration error, and
   configurable M2 calibration gates.
 - Local `milestone`, `tokens capture-fixture`, `tokens verify-fixtures`, and
-  `annotation` commands.
+  `annotation` commands, plus local hardware inspection and model qualification.
 
 Current external prerequisites remain unchanged: a project owner must approve
-M0, real local model assets are required for the production M1 report, and a
-human-annotated gold set plus independent local evaluators are required for M2.
+M0, real local model assets are required to run qualification and produce the
+production M1 report, and a human-annotated gold set plus independent local
+evaluators are required for M2.
 The tooling records evidence but cannot legitimately create those approvals or
 human judgments itself.
