@@ -42,6 +42,7 @@ from tokencheck.runtime import (
     build_orchestrator,
 )
 from tokencheck.storage.repository import InteractionRepository
+from tokencheck.system.hardware import inspect_hardware
 from tokencheck.tokenization.registry import default_registry as tokenizer_registry
 from tokencheck.training.builder import TrainingDatasetBuilder
 from tokencheck.training.models import TrainingRunConfig
@@ -66,6 +67,7 @@ cycle_app = typer.Typer(help="Manage guarded continuous-learning cycles.")
 audit_app = typer.Typer(help="Select delayed records for human audit.")
 milestone_app = typer.Typer(help="Manage immutable milestone evidence and approvals.")
 annotation_app = typer.Typer(help="Manage local human annotations and calibration.")
+hardware_app = typer.Typer(help="Inspect local hardware without network access.")
 app.add_typer(tokens_app, name="tokens")
 app.add_typer(models_app, name="models")
 app.add_typer(dataset_app, name="dataset")
@@ -75,6 +77,7 @@ app.add_typer(cycle_app, name="cycle")
 app.add_typer(audit_app, name="audit")
 app.add_typer(milestone_app, name="milestone")
 app.add_typer(annotation_app, name="annotation")
+app.add_typer(hardware_app, name="hardware")
 
 RootOption = Annotated[
     Path,
@@ -151,6 +154,24 @@ def doctor(root: RootOption = Path("var")) -> None:
         "network_required": False,
     }
     typer.echo(json.dumps(report, indent=2, sort_keys=True))
+
+
+@hardware_app.command("inspect")
+def hardware_inspect(
+    inspected_path: Annotated[
+        Path, typer.Option("--path", exists=True, file_okay=False)
+    ] = Path("."),
+    output_path: Annotated[
+        Path | None, typer.Option("--output", dir_okay=False)
+    ] = None,
+) -> None:
+    """Report local CPU, memory, disk, and supported accelerator capacity."""
+    report = inspect_hardware(inspected_path)
+    payload = report.model_dump_json(indent=2) + "\n"
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(payload, encoding="utf-8")
+    typer.echo(payload, nl=False)
 
 
 @models_app.command("list")
