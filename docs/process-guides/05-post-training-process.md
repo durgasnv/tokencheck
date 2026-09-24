@@ -3,8 +3,9 @@
 ## Purpose
 
 This process creates validated SFT and DPO files, checks whether a local
-training job is launchable, and determines whether a trained candidate is safe
-to promote. TokenCheck does not automatically run training.
+training job is launchable, executes an explicitly enabled local job, and
+determines whether a trained candidate is safe to promote. TokenCheck never
+starts training from a live interaction or automatic learning-cycle transition.
 
 ## SFT export
 
@@ -44,9 +45,12 @@ well-calibrated preference pairs should be added before production training.
 The dry run checks:
 
 - The local model directory exists.
-- Output is not the active model directory.
-- Configuration has a model identity and training-manifest hash.
-- PyTorch, Transformers, PEFT, and TRL are installed locally.
+- Output is outside the base and active model directory trees.
+- The training manifest and selected SFT/DPO artifact have valid hashes and row
+  counts.
+- The selected artifact contains at least one structurally valid record.
+- PyTorch, Transformers, Datasets, Accelerate, PEFT, and TRL are installed
+  locally.
 - Network access is not required.
 
 It does not load weights or change a model. Actual training remains an explicit
@@ -64,7 +68,19 @@ PYTHONPATH=src python -m tokencheck training export \
 PYTHONPATH=src python -m tokencheck training dry-run \
   --config local-training-config.json \
   --active-model-dir models/active
+
+PYTHONPATH=src python -m tokencheck training run \
+  --config local-training-config.json \
+  --active-model-dir models/active
 ```
+
+Use `dry_run: true` for the dry run. Review its report, change the configuration
+to `dry_run: false`, and invoke `training run` deliberately. The runner forces
+offline library modes, disables external reporting, loads the checkpoint with
+remote code disabled, stages files in a temporary directory, and publishes the
+candidate output only after training succeeds. See
+[Local training execution](10-local-training-execution.md) for the full
+configuration and output format.
 
 Before running the export, use the milestone commands described in
 `09-milestone-validation.md` to approve M2 and M3. Include each qualification

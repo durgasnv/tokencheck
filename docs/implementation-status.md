@@ -109,14 +109,18 @@ Implemented:
 - Gold and silver qualification provenance bound to approved M2 evidence.
 - Training admission requiring approved M2 and M3 gates, with the exact dataset
   manifest included in M3 evidence.
-- Local training dry-run validation that blocks nonexistent model paths and
-active-model output paths.
+- Local training dry-run validation covering dependency availability, manifest
+  and artifact integrity, record structure, and protected model paths.
+- Explicit offline SFT and DPO execution using local Transformers, PEFT, and TRL
+  assets, atomic output staging, metric capture, and artifact hashing.
 - Candidate promotion policy that rejects protected-metric regressions.
-- Local `tokencheck training export` and `tokencheck training dry-run` commands.
+- Local `tokencheck training export`, `training dry-run`, and `training run`
+  commands.
 
-Actual LoRA/QLoRA SFT and DPO execution is intentionally gated on manually
-provisioned local weights plus the optional PyTorch, Transformers, PEFT, and TRL
-dependencies. No training is started automatically.
+Actual LoRA or full-parameter SFT/DPO execution remains gated on manually
+provisioned local weights, the optional training dependencies, approved data,
+and an explicit operator command. QLoRA is not yet implemented. No training is
+started automatically.
 
 ## Phase 7 — Local deployment and monitoring
 

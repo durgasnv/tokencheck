@@ -72,8 +72,9 @@ PYTHONPATH=src python -m tokencheck training export \
 The export fails if M2 or M3 is unapproved, the release has changed, or a
 trusted record's qualification hash is absent from M2 evidence. Review the
 recorded evidence IDs and excluded counts, then inspect SFT/DPO examples. Run a
-dry check against a manually provisioned model path before starting any
-external training command.
+dry check against a manually provisioned model path. Follow
+[Local training execution](10-local-training-execution.md) to create a reviewed
+configuration and invoke the explicit local `training run` command.
 
 ## 7. Evaluate a trained candidate
 

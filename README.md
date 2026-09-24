@@ -108,6 +108,17 @@ PYTHONPATH=src python -m tokencheck training export \
 Training export reads only the checksummed files named by the frozen dataset
 manifest. It requires approved M2 evaluator-calibration evidence, approved M3
 dataset evidence, and qualification hashes for every gold or silver record.
+After provisioning the optional dependencies and local weights, validate and
+explicitly run a local job with:
+
+```bash
+PYTHONPATH=src python -m tokencheck training dry-run \
+  --config local-training-config.json --active-model-dir models/active
+PYTHONPATH=src python -m tokencheck training run \
+  --config local-training-config.json --active-model-dir models/active
+```
+
+See the [local training execution guide](docs/process-guides/10-local-training-execution.md).
 
 ## Deployment and learning-cycle commands
 

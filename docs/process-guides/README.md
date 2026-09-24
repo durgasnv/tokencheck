@@ -19,6 +19,7 @@ download models at runtime, or send telemetry to remote services.
 7. [Controlled continuous learning](07-continuous-learning-process.md)
 8. [Operator runbook](08-operator-runbook.md)
 9. [Milestone validation and approval](09-milestone-validation.md)
+10. [Local training execution](10-local-training-execution.md)
 
 ## Lifecycle overview
 
@@ -31,7 +32,7 @@ Prompt
   -> confidence, disagreement, and eligibility decision
   -> qualified and versioned dataset
   -> SFT/DPO export
-  -> offline training outside the automatic loop
+  -> explicitly launched offline training
   -> frozen evaluation and replay
   -> explicit approval
   -> verified local activation or rollback
