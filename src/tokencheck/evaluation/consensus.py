@@ -27,19 +27,41 @@ class ConsensusPolicy:
                 appropriate_uncertainty=0,
             )
             return zero, 0.5, 1.0, 0.0, True, "all evaluators abstained", TrainingEligibility.QUARANTINED
+        by_family: dict[str, list[EvaluatorJudgment]] = {}
+        for judgment in active:
+            by_family.setdefault(judgment.evaluator_family, []).append(judgment)
         fields = tuple(QualityScores.model_fields)
         scores = QualityScores(**{
-            field: fmean(getattr(judgment.scores, field) for judgment in active)
+            field: fmean(
+                fmean(getattr(judgment.scores, field) for judgment in family)
+                for family in by_family.values()
+            )
             for field in fields
         })
-        probabilities = [judgment.hallucination_probability for judgment in active]
-        disagreement = min(1.0, pstdev(probabilities) * 2) if len(active) > 1 else 0.0
-        confidence = fmean(judgment.confidence for judgment in active) * (1 - disagreement)
+        probabilities = [
+            fmean(judgment.hallucination_probability for judgment in family)
+            for family in by_family.values()
+        ]
+        cross_family_disagreement = (
+            pstdev(probabilities) * 2 if len(probabilities) > 1 else 0.0
+        )
+        within_family_disagreement = max(
+            (
+                pstdev(item.hallucination_probability for item in family) * 2
+                if len(family) > 1 else 0.0
+            )
+            for family in by_family.values()
+        )
+        disagreement = min(1.0, max(cross_family_disagreement, within_family_disagreement))
+        confidence = fmean(
+            fmean(judgment.confidence for judgment in family)
+            for family in by_family.values()
+        ) * (1 - disagreement)
         abstained = disagreement > self.max_disagreement
         reason = "evaluator disagreement exceeds threshold" if abstained else None
         if abstained:
             eligibility = TrainingEligibility.QUARANTINED
-        elif len(active) >= 2 and confidence >= self.silver_confidence:
+        elif len(by_family) >= 2 and confidence >= self.silver_confidence:
             eligibility = TrainingEligibility.SILVER
         else:
             eligibility = TrainingEligibility.ANALYSIS_ONLY

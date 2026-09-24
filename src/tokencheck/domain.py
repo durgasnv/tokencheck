@@ -146,6 +146,7 @@ class QualityScores(FrozenModel):
 
 class EvaluatorJudgment(FrozenModel):
     evaluator_name: str
+    evaluator_family: str = Field(min_length=1)
     evaluator_version: str
     rubric_version: str
     scores: QualityScores

@@ -53,7 +53,9 @@ def test_missing_evidence_is_not_labeled_false(tmp_path: Path) -> None:
     assert result.claims[0].label.value == "not_enough_information"
 
 
-def judgment(name: str, probability: float, confidence: float = 0.9) -> EvaluatorJudgment:
+def judgment(
+    name: str, probability: float, confidence: float = 0.9, family: str | None = None
+) -> EvaluatorJudgment:
     scores = QualityScores(
         correctness=3,
         relevance=3,
@@ -65,6 +67,7 @@ def judgment(name: str, probability: float, confidence: float = 0.9) -> Evaluato
     )
     return EvaluatorJudgment(
         evaluator_name=name,
+        evaluator_family=family or name,
         evaluator_version="1",
         rubric_version="1",
         scores=scores,
@@ -80,6 +83,18 @@ def test_consensus_quarantines_disagreement() -> None:
     )
     assert result[4] is True
     assert result[6] == TrainingEligibility.QUARANTINED
+
+
+def test_consensus_requires_independent_evaluator_families_for_silver() -> None:
+    correlated = ConsensusPolicy().combine(
+        (judgment("a-1", 0.1, family="a"), judgment("a-2", 0.1, family="a"))
+    )
+    independent = ConsensusPolicy().combine(
+        (judgment("a", 0.1), judgment("b", 0.1))
+    )
+
+    assert correlated[6] == TrainingEligibility.ANALYSIS_ONLY
+    assert independent[6] == TrainingEligibility.SILVER
 
 
 def test_reliability_metrics_have_known_values() -> None:

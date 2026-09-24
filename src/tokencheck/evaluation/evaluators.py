@@ -59,6 +59,7 @@ class EvidenceCoverageEvaluator:
         )
         return EvaluatorJudgment(
             evaluator_name=self.name,
+            evaluator_family="deterministic-lexical",
             evaluator_version=self.version,
             rubric_version=self.rubric_version,
             scores=scores,
