@@ -97,6 +97,16 @@ def test_consensus_requires_independent_evaluator_families_for_silver() -> None:
     assert independent[6] == TrainingEligibility.SILVER
 
 
+def test_legacy_judgments_are_not_assumed_independent() -> None:
+    first = judgment("legacy-a", 0.1).model_dump(exclude={"evaluator_family"})
+    second = judgment("legacy-b", 0.1).model_dump(exclude={"evaluator_family"})
+    result = ConsensusPolicy().combine(
+        (EvaluatorJudgment.model_validate(first), EvaluatorJudgment.model_validate(second))
+    )
+
+    assert result[6] == TrainingEligibility.ANALYSIS_ONLY
+
+
 def test_reliability_metrics_have_known_values() -> None:
     assert brier_score((0.0, 1.0), (0, 1)) == 0
     assert expected_calibration_error((0.0, 1.0), (0, 1)) == 0
