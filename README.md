@@ -87,6 +87,21 @@ PYTHONPATH=src python -m tokencheck interact \
 
 The adapter uses offline loading and does not permit remote model code.
 
+Before selecting a real target, capture local capacity and qualify manually
+provisioned assets:
+
+```bash
+PYTHONPATH=src python -m tokencheck hardware inspect \
+  --output var/hardware-report.json
+PYTHONPATH=src python -m tokencheck models qualify \
+  --candidate local-model-candidate.json \
+  --hardware var/hardware-report.json \
+  --output var/model-qualification.json
+```
+
+Use [the candidate template](configs/models/candidate-template.json) and follow
+the [target-model and M1 guide](docs/process-guides/11-target-model-and-m1-process.md).
+
 ## Evaluation and dataset commands
 
 All inputs below are local JSONL files; no hosted API or runtime download is
