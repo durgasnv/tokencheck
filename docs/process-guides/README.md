@@ -21,6 +21,10 @@ download models at runtime, or send telemetry to remote services.
 9. [Milestone validation and approval](09-milestone-validation.md)
 10. [Local training execution](10-local-training-execution.md)
 
+For deeper explanations of SFT, completion-only loss, LoRA, QLoRA, DPO,
+hardware memory, and offline artifact integrity, use the separate
+[machine-learning training guides](../learning-guides/README.md).
+
 ## Lifecycle overview
 
 ```text
