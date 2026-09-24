@@ -23,6 +23,8 @@ class ModelCandidate(SelectionModel):
     required_ram_bytes: int = Field(ge=0)
     required_vram_bytes: int = Field(ge=0)
     required_disk_bytes: int = Field(ge=0)
+    requirements_source: str
+    requirements_reviewed_by: str
     languages: tuple[str, ...]
     tasks: tuple[str, ...]
     trust_remote_code_required: bool = False
@@ -34,6 +36,8 @@ class ModelCandidate(SelectionModel):
             "revision": self.revision,
             "license": self.license,
             "license reviewer": self.license_reviewed_by,
+            "requirements source": self.requirements_source,
+            "requirements reviewer": self.requirements_reviewed_by,
         }
         missing = [name for name, value in required.items() if not value.strip()]
         if missing:

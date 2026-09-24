@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from tokencheck.cli import app
@@ -40,6 +41,8 @@ def candidate(model_path: Path, **updates) -> ModelCandidate:
         "required_ram_bytes": 8 * 1024**3,
         "required_vram_bytes": 0,
         "required_disk_bytes": 1024,
+        "requirements_source": "measured local dry load",
+        "requirements_reviewed_by": "engineer",
         "languages": ("en",),
         "tasks": ("grounded_qa",),
     }
@@ -82,6 +85,16 @@ def test_model_candidate_rejects_capacity_and_remote_code(tmp_path: Path) -> Non
     assert not report.compatible
     assert "declared RAM requirement exceeds detected capacity" in report.failures
     assert "models requiring remote code are prohibited" in report.failures
+
+
+def test_model_candidate_requires_requirement_provenance(tmp_path: Path) -> None:
+    model_path = tmp_path / "model"
+    provision_model(model_path)
+
+    values = candidate(model_path).model_dump()
+    values["requirements_source"] = ""
+    with pytest.raises(ValueError, match="requirements source"):
+        ModelCandidate.model_validate(values)
 
 
 def test_model_qualification_cli_writes_report(tmp_path: Path) -> None:
