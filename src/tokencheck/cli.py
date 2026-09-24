@@ -45,7 +45,7 @@ from tokencheck.storage.repository import InteractionRepository
 from tokencheck.tokenization.registry import default_registry as tokenizer_registry
 from tokencheck.training.builder import TrainingDatasetBuilder
 from tokencheck.training.models import TrainingRunConfig
-from tokencheck.training.runner import validate_dry_run
+from tokencheck.training.runner import execute_training, validate_dry_run
 from tokencheck.verification.tokens import (
     TokenGoldenFixture,
     capture_fixture,
@@ -409,6 +409,17 @@ def training_dry_run(
     config = TrainingRunConfig.model_validate_json(config_path.read_text(encoding="utf-8"))
     report = validate_dry_run(config, active_model_dir)
     typer.echo(json.dumps(report, indent=2, sort_keys=True))
+
+
+@training_app.command("run")
+def training_run(
+    config_path: Annotated[Path, typer.Option("--config", exists=True, dir_okay=False)],
+    active_model_dir: Annotated[Path | None, typer.Option("--active-model-dir")] = None,
+) -> None:
+    """Execute an explicitly enabled, offline local SFT or DPO training run."""
+    config = TrainingRunConfig.model_validate_json(config_path.read_text(encoding="utf-8"))
+    result = execute_training(config, active_model_dir)
+    typer.echo(result.model_dump_json(indent=2))
 
 
 @app.command()

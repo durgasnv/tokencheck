@@ -12,7 +12,7 @@ from tokencheck.hashing import sha256_bytes
 from tokencheck.training.builder import TrainingDatasetBuilder
 from tokencheck.training.models import MetricComparison, TrainingMethod, TrainingRunConfig
 from tokencheck.training.promotion import PromotionPolicy
-from tokencheck.training.runner import validate_dry_run
+from tokencheck.training.runner import execute_training, validate_dry_run
 
 
 def record(qualification_id: str = "a" * 64) -> DatasetRecord:
@@ -212,3 +212,66 @@ def test_training_extra_declares_all_dry_run_dependencies() -> None:
     pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
     for dependency in ("torch", "transformers", "datasets", "accelerate", "peft", "trl"):
         assert f'"{dependency}>=' in pyproject
+
+
+def test_execute_training_uses_offline_staging_and_records_artifacts(
+    tmp_path: Path,
+) -> None:
+    qualification = tmp_path / "qualification.json"
+    qualification.write_text("qualified", encoding="utf-8")
+    parent = record(sha256_bytes(qualification.read_bytes()))
+    release_dir = tmp_path / "data"
+    release = DatasetBuilder().build((parent,), release_dir, "fixture", "1")
+    registry = approve_training_gates(
+        tmp_path, release_dir / "manifest.json", qualification
+    )
+    training_dir = tmp_path / "training-data"
+    training = TrainingDatasetBuilder().build(
+        release, release_dir, release_dir / "manifest.json", registry,
+        training_dir, "fixture-train", "1",
+    )
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    output_dir = tmp_path / "candidate"
+    config = TrainingRunConfig(
+        method=TrainingMethod.SFT,
+        base_model=ModelIdentity(name="x", revision="1", runtime="local", runtime_version="1"),
+        training_manifest_hash=training.manifest_hash,
+        training_manifest_path=str(training_dir / "training-manifest.json"),
+        output_dir=str(output_dir),
+        local_model_path=str(model_dir),
+        max_sequence_tokens=512,
+        dry_run=False,
+    )
+
+    class FakeBackend:
+        def train(self, config, artifact_path, output_dir):
+            import os
+
+            assert os.environ["HF_HUB_OFFLINE"] == "1"
+            assert artifact_path == (training_dir / training.sft.path).resolve()
+            (output_dir / "adapter.bin").write_bytes(b"adapter")
+            return {"train_loss": 0.25}
+
+    result = execute_training(config, backend=FakeBackend())
+
+    assert result.metrics == {"train_loss": 0.25}
+    assert result.artifact_hashes["adapter.bin"] == sha256_bytes(b"adapter")
+    assert (output_dir / "training-result.json").is_file()
+    assert not any(path.name.startswith(".candidate-") for path in tmp_path.iterdir())
+
+
+def test_execute_training_requires_explicit_enablement(tmp_path: Path) -> None:
+    identity = ModelIdentity(name="x", revision="1", runtime="local", runtime_version="1")
+    config = TrainingRunConfig(
+        method=TrainingMethod.SFT,
+        base_model=identity,
+        training_manifest_hash="a" * 64,
+        training_manifest_path=str(tmp_path / "missing.json"),
+        output_dir=str(tmp_path / "output"),
+        local_model_path=str(tmp_path / "model"),
+        max_sequence_tokens=512,
+    )
+
+    with pytest.raises(ValueError, match="dry_run"):
+        execute_training(config)
