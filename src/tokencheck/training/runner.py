@@ -17,7 +17,7 @@ def validate_dry_run(config: TrainingRunConfig, active_model_dir: Path | None = 
         raise ValueError("training output must not be the active model directory")
     dependencies = {
         name: importlib.util.find_spec(name) is not None
-        for name in ("torch", "transformers", "peft", "trl")
+        for name in ("torch", "transformers", "datasets", "accelerate", "peft", "trl")
     }
     return {
         "config_hash": sha256_json(config.model_dump(mode="json")),

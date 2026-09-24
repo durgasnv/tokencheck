@@ -142,3 +142,9 @@ def test_dry_run_requires_local_model(tmp_path: Path) -> None:
     )
     with pytest.raises(FileNotFoundError):
         validate_dry_run(config)
+
+
+def test_training_extra_declares_all_dry_run_dependencies() -> None:
+    pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
+    for dependency in ("torch", "transformers", "datasets", "accelerate", "peft", "trl"):
+        assert f'"{dependency}>=' in pyproject
