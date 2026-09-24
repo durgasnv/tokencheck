@@ -16,6 +16,8 @@ def record(identifier: str, group: str, response: str = "There are 2 items.") ->
         source_record_id=identifier, source_group=group, license="CC0-1.0",
         task="qa", prompt=f"prompt {identifier}", response=response,
         training_eligibility=TrainingEligibility.GOLD,
+        qualification_id=f"adjudication-{identifier}",
+        qualification_source="human_adjudication",
     )
 
 
@@ -47,6 +49,22 @@ def test_synthetic_corruptions_are_explicit() -> None:
         "quantity_swap", "negation_insertion",
     }
     assert all(item.synthetic and item.parent_record_id == "one" for item in variants)
+    assert all(item.training_eligibility == TrainingEligibility.REJECTED for item in variants)
+
+
+def test_trusted_eligibility_requires_matching_qualification() -> None:
+    gold = record("one", "group").model_dump()
+    gold.update(qualification_id=None, qualification_source=None)
+    with pytest.raises(ValueError, match="human_adjudication"):
+        DatasetRecord.model_validate(gold)
+
+    silver = record("silver", "group").model_dump()
+    silver.update(
+        training_eligibility=TrainingEligibility.SILVER,
+        qualification_id="consensus-silver",
+        qualification_source="calibrated_evaluator_consensus",
+    )
+    assert DatasetRecord.model_validate(silver).training_eligibility == TrainingEligibility.SILVER
 
 
 def test_local_jsonl_import_reports_bad_lines(tmp_path: Path) -> None:

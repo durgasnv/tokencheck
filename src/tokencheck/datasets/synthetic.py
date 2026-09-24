@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 from tokencheck.datasets.models import DatasetRecord
+from tokencheck.domain import TrainingEligibility
 from tokencheck.hashing import sha256_text
 
 
@@ -35,6 +36,9 @@ def generate_corruptions(record: DatasetRecord) -> tuple[DatasetRecord, ...]:
             "record_id": sha256_text(f"{record.record_id}:{kind}:{text}"),
             "source_record_id": f"{record.source_record_id}:synthetic:{kind}",
             "response": text,
+            "training_eligibility": TrainingEligibility.REJECTED,
+            "qualification_id": None,
+            "qualification_source": None,
             "synthetic": True,
             "corruption_type": kind,
             "parent_record_id": record.record_id,

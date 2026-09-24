@@ -17,6 +17,8 @@ def record() -> DatasetRecord:
         record_id="trusted", source="fixture", source_version="1", source_record_id="trusted",
         source_group="group", license="CC0-1.0", task="qa", prompt="What?",
         response="There are 2 items.", training_eligibility=TrainingEligibility.GOLD,
+        qualification_id="adjudication-trusted",
+        qualification_source="human_adjudication",
     )
 
 

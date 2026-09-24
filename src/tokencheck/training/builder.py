@@ -72,6 +72,8 @@ class TrainingDatasetBuilder:
                 "source_version": record.source_version,
                 "evaluation_id": record.evaluation_id,
                 "training_eligibility": record.training_eligibility.value,
+                "qualification_id": record.qualification_id,
+                "qualification_source": record.qualification_source,
             })
         sft = self._write(output_dir / "sft.jsonl", sft_rows)
         dpo = self._write(output_dir / "dpo.jsonl", dpo_rows)

@@ -27,6 +27,10 @@ class DatasetRecord(DatasetModel):
     evidence: tuple[str, ...] = ()
     evaluation_id: str | None = None
     training_eligibility: TrainingEligibility = TrainingEligibility.ANALYSIS_ONLY
+    qualification_id: str | None = None
+    qualification_source: Literal[
+        "human_adjudication", "calibrated_evaluator_consensus"
+    ] | None = None
     synthetic: bool = False
     corruption_type: str | None = None
     parent_record_id: str | None = None
@@ -43,6 +47,18 @@ class DatasetRecord(DatasetModel):
             raise ValueError(f"missing provenance values: {', '.join(missing)}")
         if self.synthetic and not (self.corruption_type and self.parent_record_id):
             raise ValueError("synthetic records require corruption type and parent record")
+        expected_source = {
+            TrainingEligibility.GOLD: "human_adjudication",
+            TrainingEligibility.SILVER: "calibrated_evaluator_consensus",
+        }.get(self.training_eligibility)
+        if expected_source is not None:
+            if not self.qualification_id or self.qualification_source != expected_source:
+                raise ValueError(
+                    f"{self.training_eligibility.value} records require an {expected_source} "
+                    "qualification"
+                )
+        elif self.qualification_id is not None or self.qualification_source is not None:
+            raise ValueError("only gold or silver records may carry training qualification")
         return self
 
 
