@@ -79,7 +79,7 @@ class LocalTRLBackend:
             "save_strategy": "epoch",
         }
         if config.method == TrainingMethod.SFT:
-            arguments = SFTConfig(**common)
+            arguments = SFTConfig(**common, completion_only_loss=True)
             trainer = SFTTrainer(
                 model=model,
                 args=arguments,
@@ -146,7 +146,11 @@ def _verify_training_data(config: TrainingRunConfig) -> tuple[TrainingDatasetRel
         raise ValueError("training artifact record count mismatch")
     if not rows:
         raise ValueError(f"training artifact contains no {config.method.value} records")
-    required = {"messages"} if config.method.value == "sft" else {"prompt", "chosen", "rejected"}
+    required = (
+        {"prompt", "completion"}
+        if config.method.value == "sft"
+        else {"prompt", "chosen", "rejected"}
+    )
     for line_number, line in enumerate(rows, start=1):
         try:
             row = json.loads(line)

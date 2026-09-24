@@ -71,10 +71,8 @@ class TrainingDatasetBuilder:
                 continue
             sft_rows.append({
                 "record_id": record.record_id,
-                "messages": [
-                    {"role": "user", "content": record.prompt},
-                    {"role": "assistant", "content": record.response},
-                ],
+                "prompt": [{"role": "user", "content": record.prompt}],
+                "completion": [{"role": "assistant", "content": record.response}],
                 "source": record.source,
                 "source_version": record.source_version,
                 "evaluation_id": record.evaluation_id,

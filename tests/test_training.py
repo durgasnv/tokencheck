@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -57,6 +58,12 @@ def test_training_exports_only_qualified_records(tmp_path: Path) -> None:
     assert training.sft.records == 1
     assert training.dpo.records == len(synthetic)
     assert (tmp_path / "training" / "training-manifest.json").is_file()
+    sft_row = json.loads((tmp_path / "training" / training.sft.path).read_text(encoding="utf-8"))
+    assert sft_row["prompt"] == [{"role": "user", "content": "What?"}]
+    assert sft_row["completion"] == [
+        {"role": "assistant", "content": "There are 2 items."}
+    ]
+    assert "messages" not in sft_row
 
 
 def test_training_rejects_dataset_artifact_tampering(tmp_path: Path) -> None:
