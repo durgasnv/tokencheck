@@ -20,6 +20,7 @@ download models at runtime, or send telemetry to remote services.
 8. [Operator runbook](08-operator-runbook.md)
 9. [Milestone validation and approval](09-milestone-validation.md)
 10. [Local training execution](10-local-training-execution.md)
+11. [Target-model selection and M1 verification](11-target-model-and-m1-process.md)
 
 For deeper explanations of SFT, completion-only loss, LoRA, QLoRA, DPO,
 hardware memory, and offline artifact integrity, use the separate
