@@ -1,6 +1,9 @@
 {
   "name": "replace-with-model-name",
   "revision": "replace-with-immutable-revision",
+  "architecture": "replace-with-causal-lm-architecture",
+  "parameter_count": 1000000000,
+  "weight_dtype": "replace-with-checkpoint-dtype",
   "license": "replace-with-reviewed-license",
   "license_reviewed_by": "replace-with-reviewer-id",
   "local_path": "/absolute/path/to/manually-provisioned-model",

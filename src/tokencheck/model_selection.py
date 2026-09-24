@@ -16,6 +16,9 @@ class SelectionModel(BaseModel):
 class ModelCandidate(SelectionModel):
     name: str
     revision: str
+    architecture: str
+    parameter_count: int = Field(gt=0)
+    weight_dtype: str
     license: str
     license_reviewed_by: str
     local_path: str
@@ -34,6 +37,8 @@ class ModelCandidate(SelectionModel):
         required = {
             "name": self.name,
             "revision": self.revision,
+            "architecture": self.architecture,
+            "weight dtype": self.weight_dtype,
             "license": self.license,
             "license reviewer": self.license_reviewed_by,
             "requirements source": self.requirements_source,

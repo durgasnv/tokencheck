@@ -34,6 +34,9 @@ def candidate(model_path: Path, **updates) -> ModelCandidate:
     values = {
         "name": "fixture-model",
         "revision": "sha-fixture",
+        "architecture": "FixtureForCausalLM",
+        "parameter_count": 1000,
+        "weight_dtype": "float32",
         "license": "Apache-2.0",
         "license_reviewed_by": "reviewer",
         "local_path": str(model_path),

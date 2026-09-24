@@ -42,6 +42,8 @@ Important fields:
 
 - `revision`: immutable checkpoint revision or locally assigned content
   revision—not a moving branch such as `main`.
+- `architecture`, `parameter_count`, and `weight_dtype`: the actual checkpoint
+  structure and representation used when interpreting resource measurements.
 - `license` and `license_reviewed_by`: reviewed permission for the intended use.
 - `local_path`: absolute path to manually provisioned model and tokenizer files.
 - `context_window`: limit used by the local generation adapter.
