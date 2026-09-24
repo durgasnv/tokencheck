@@ -137,10 +137,74 @@ def test_dry_run_requires_local_model(tmp_path: Path) -> None:
     identity = ModelIdentity(name="x", revision="1", runtime="local", runtime_version="1")
     config = TrainingRunConfig(
         method=TrainingMethod.SFT, base_model=identity, training_manifest_hash="a" * 64,
+        training_manifest_path=str(tmp_path / "missing-manifest.json"),
         output_dir=str(tmp_path / "out"), local_model_path=str(tmp_path / "missing"),
         max_sequence_tokens=512,
     )
     with pytest.raises(FileNotFoundError):
+        validate_dry_run(config)
+
+
+def test_dry_run_verifies_training_manifest_and_artifact(tmp_path: Path) -> None:
+    qualification = tmp_path / "qualification.json"
+    qualification.write_text("qualified", encoding="utf-8")
+    parent = record(sha256_bytes(qualification.read_bytes()))
+    release_dir = tmp_path / "data"
+    release = DatasetBuilder().build((parent,), release_dir, "fixture", "1")
+    registry = approve_training_gates(
+        tmp_path, release_dir / "manifest.json", qualification
+    )
+    training_dir = tmp_path / "training-data"
+    training = TrainingDatasetBuilder().build(
+        release, release_dir, release_dir / "manifest.json", registry,
+        training_dir, "fixture-train", "1",
+    )
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    config = TrainingRunConfig(
+        method=TrainingMethod.SFT,
+        base_model=ModelIdentity(name="x", revision="1", runtime="local", runtime_version="1"),
+        training_manifest_hash=training.manifest_hash,
+        training_manifest_path=str(training_dir / "training-manifest.json"),
+        output_dir=str(tmp_path / "output"),
+        local_model_path=str(model_dir),
+        max_sequence_tokens=512,
+    )
+
+    report = validate_dry_run(config)
+
+    assert report["training_records"] == 1
+    assert report["training_manifest_hash"] == training.manifest_hash
+
+
+def test_dry_run_rejects_training_artifact_tampering(tmp_path: Path) -> None:
+    qualification = tmp_path / "qualification.json"
+    qualification.write_text("qualified", encoding="utf-8")
+    parent = record(sha256_bytes(qualification.read_bytes()))
+    release_dir = tmp_path / "data"
+    release = DatasetBuilder().build((parent,), release_dir, "fixture", "1")
+    registry = approve_training_gates(
+        tmp_path, release_dir / "manifest.json", qualification
+    )
+    training_dir = tmp_path / "training-data"
+    training = TrainingDatasetBuilder().build(
+        release, release_dir, release_dir / "manifest.json", registry,
+        training_dir, "fixture-train", "1",
+    )
+    (training_dir / training.sft.path).write_text("tampered\n", encoding="utf-8")
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    config = TrainingRunConfig(
+        method=TrainingMethod.SFT,
+        base_model=ModelIdentity(name="x", revision="1", runtime="local", runtime_version="1"),
+        training_manifest_hash=training.manifest_hash,
+        training_manifest_path=str(training_dir / "training-manifest.json"),
+        output_dir=str(tmp_path / "output"),
+        local_model_path=str(model_dir),
+        max_sequence_tokens=512,
+    )
+
+    with pytest.raises(ValueError, match="artifact checksum"):
         validate_dry_run(config)
 
 

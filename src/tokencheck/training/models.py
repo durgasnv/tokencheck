@@ -40,6 +40,7 @@ class TrainingRunConfig(TrainingModel):
     method: TrainingMethod
     base_model: ModelIdentity
     training_manifest_hash: str
+    training_manifest_path: str
     output_dir: str
     local_model_path: str
     max_sequence_tokens: int = Field(gt=0)
