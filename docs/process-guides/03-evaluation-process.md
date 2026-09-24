@@ -49,6 +49,10 @@ prevents several checkpoints or prompts from one model family from outvoting a
 genuinely independent family. The disagreement score covers variation both
 within a family and across families.
 
+Stored judgments created before evaluator-family tracking are loaded as
+`legacy-unverified`. They remain usable for analysis, but multiple legacy
+judgments do not qualify as independent evidence for silver training data.
+
 - Human-adjudicated records may become `gold_eligible`.
 - Calibrated consensus from at least two distinct evaluator families may become
   `silver_eligible`.
