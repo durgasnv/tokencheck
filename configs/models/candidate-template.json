@@ -1,0 +1,21 @@
+{
+  "name": "replace-with-model-name",
+  "revision": "replace-with-immutable-revision",
+  "license": "replace-with-reviewed-license",
+  "license_reviewed_by": "replace-with-reviewer-id",
+  "local_path": "/absolute/path/to/manually-provisioned-model",
+  "context_window": 4096,
+  "required_ram_bytes": 8589934592,
+  "required_vram_bytes": 0,
+  "required_disk_bytes": 21474836480,
+  "requirements_source": "replace-with-local-measurement-or-reviewed-source",
+  "requirements_reviewed_by": "replace-with-engineering-reviewer-id",
+  "languages": [
+    "en"
+  ],
+  "tasks": [
+    "grounded_qa",
+    "instruction_following"
+  ],
+  "trust_remote_code_required": false
+}
