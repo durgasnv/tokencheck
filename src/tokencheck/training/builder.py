@@ -6,6 +6,8 @@ from pathlib import Path
 from tokencheck.datasets.builder import DatasetBuilder
 from tokencheck.datasets.models import DatasetRecord, DatasetRelease
 from tokencheck.domain import TrainingEligibility
+from tokencheck.governance.models import GateStatus, Milestone
+from tokencheck.governance.registry import MilestoneRegistry
 from tokencheck.hashing import sha256_bytes, sha256_json
 from tokencheck.training.models import TrainingArtifact, TrainingDatasetRelease
 
@@ -22,11 +24,16 @@ class TrainingDatasetBuilder:
         self,
         dataset_release: DatasetRelease,
         dataset_release_dir: Path,
+        dataset_manifest_path: Path,
+        milestone_registry: MilestoneRegistry,
         output_dir: Path,
         name: str,
         version: str,
     ) -> TrainingDatasetRelease:
         records = DatasetBuilder().verify_release(dataset_release, dataset_release_dir)
+        m2_evidence_id, m3_evidence_id = self._validate_admission(
+            records, dataset_manifest_path, milestone_registry
+        )
         output_dir.mkdir(parents=True, exist_ok=True)
         parents = {record.record_id: record for record in records if not record.synthetic}
         trusted = {
@@ -81,6 +88,8 @@ class TrainingDatasetBuilder:
             "name": name,
             "version": version,
             "source_manifest_hash": dataset_release.manifest_hash,
+            "m2_evidence_id": m2_evidence_id,
+            "m3_evidence_id": m3_evidence_id,
             "sft": sft.model_dump(),
             "dpo": dpo.model_dump(),
             "excluded_records": excluded,
@@ -90,6 +99,38 @@ class TrainingDatasetBuilder:
             release.model_dump_json(indent=2) + "\n", encoding="utf-8"
         )
         return release
+
+    @staticmethod
+    def _validate_admission(
+        records: tuple[DatasetRecord, ...],
+        dataset_manifest_path: Path,
+        registry: MilestoneRegistry,
+    ) -> tuple[str, str]:
+        reports = {milestone: registry.report(milestone) for milestone in (Milestone.M2, Milestone.M3)}
+        for milestone, report in reports.items():
+            if report.status != GateStatus.APPROVED or report.evidence_id is None:
+                raise ValueError(f"{milestone.value} must be approved before training export")
+
+        manifest_path = dataset_manifest_path.resolve()
+        m3_evidence = registry.current_evidence(Milestone.M3)
+        if m3_evidence is None or m3_evidence.artifact_hashes.get(str(manifest_path)) != sha256_bytes(
+            manifest_path.read_bytes()
+        ):
+            raise ValueError("approved M3 evidence does not contain the dataset manifest")
+
+        m2_evidence = registry.current_evidence(Milestone.M2)
+        if m2_evidence is None:
+            raise ValueError("approved M2 evidence is unavailable")
+        approved_qualification_hashes = set(m2_evidence.artifact_hashes.values())
+        for record in records:
+            if record.training_eligibility in {
+                TrainingEligibility.GOLD,
+                TrainingEligibility.SILVER,
+            } and record.qualification_id not in approved_qualification_hashes:
+                raise ValueError(
+                    f"record {record.record_id} qualification is absent from approved M2 evidence"
+                )
+        return reports[Milestone.M2].evidence_id, reports[Milestone.M3].evidence_id
 
     @staticmethod
     def _length(text: str) -> int:

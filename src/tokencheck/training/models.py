@@ -27,6 +27,8 @@ class TrainingDatasetRelease(TrainingModel):
     name: str
     version: str
     source_manifest_hash: str
+    m2_evidence_id: str
+    m3_evidence_id: str
     sft: TrainingArtifact
     dpo: TrainingArtifact
     excluded_records: int = Field(ge=0)

@@ -6,28 +6,53 @@ from tokencheck.datasets.builder import DatasetBuilder
 from tokencheck.datasets.models import DatasetRecord
 from tokencheck.datasets.synthetic import generate_corruptions
 from tokencheck.domain import ModelIdentity, TrainingEligibility
+from tokencheck.governance.models import Milestone
+from tokencheck.governance.registry import MilestoneRegistry
+from tokencheck.hashing import sha256_bytes
 from tokencheck.training.builder import TrainingDatasetBuilder
 from tokencheck.training.models import MetricComparison, TrainingMethod, TrainingRunConfig
 from tokencheck.training.promotion import PromotionPolicy
 from tokencheck.training.runner import validate_dry_run
 
 
-def record() -> DatasetRecord:
+def record(qualification_id: str = "a" * 64) -> DatasetRecord:
     return DatasetRecord(
         record_id="trusted", source="fixture", source_version="1", source_record_id="trusted",
         source_group="group", license="CC0-1.0", task="qa", prompt="What?",
         response="There are 2 items.", training_eligibility=TrainingEligibility.GOLD,
-        qualification_id="adjudication-trusted",
+        qualification_id=qualification_id,
         qualification_source="human_adjudication",
     )
 
 
+def approve_training_gates(
+    tmp_path: Path, dataset_manifest: Path, qualification_artifact: Path
+) -> MilestoneRegistry:
+    registry = MilestoneRegistry(tmp_path / "milestones")
+    m2 = registry.submit_evidence(
+        Milestone.M2, (qualification_artifact,), "calibration passed", "evaluation-team"
+    )
+    registry.approve(Milestone.M2, m2.evidence_id, "evaluation_reviewer", "reviewer", "approved")
+    registry.approve(Milestone.M2, m2.evidence_id, "human_annotation_lead", "lead", "approved")
+    m3 = registry.submit_evidence(
+        Milestone.M3, (dataset_manifest,), "dataset passed", "data-team"
+    )
+    registry.approve(Milestone.M3, m3.evidence_id, "data_reviewer", "reviewer", "approved")
+    return registry
+
+
 def test_training_exports_only_qualified_records(tmp_path: Path) -> None:
-    parent = record()
+    qualification = tmp_path / "qualification.json"
+    qualification.write_text("qualified", encoding="utf-8")
+    parent = record(sha256_bytes(qualification.read_bytes()))
     synthetic = generate_corruptions(parent)
-    release = DatasetBuilder().build((parent, *synthetic), tmp_path / "data", "fixture", "1")
+    release_dir = tmp_path / "data"
+    release = DatasetBuilder().build((parent, *synthetic), release_dir, "fixture", "1")
+    manifest = release_dir / "manifest.json"
+    registry = approve_training_gates(tmp_path, manifest, qualification)
     training = TrainingDatasetBuilder().build(
-        release, tmp_path / "data", tmp_path / "training", "fixture-train", "1"
+        release, release_dir, manifest, registry,
+        tmp_path / "training", "fixture-train", "1"
     )
     assert training.sft.records == 1
     assert training.dpo.records == len(synthetic)
@@ -38,12 +63,16 @@ def test_training_rejects_dataset_artifact_tampering(tmp_path: Path) -> None:
     parent = record()
     release_dir = tmp_path / "data"
     release = DatasetBuilder().build((parent,), release_dir, "fixture", "1")
+    qualification = tmp_path / "qualification.json"
+    qualification.write_text("qualified", encoding="utf-8")
+    registry = approve_training_gates(tmp_path, release_dir / "manifest.json", qualification)
     populated = next(artifact for artifact in release.splits.values() if artifact.records)
     (release_dir / populated.path).write_text("tampered\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="checksum mismatch"):
         TrainingDatasetBuilder().build(
-            release, release_dir, tmp_path / "training", "fixture-train", "1"
+            release, release_dir, release_dir / "manifest.json", registry,
+            tmp_path / "training", "fixture-train", "1"
         )
 
 
@@ -51,11 +80,43 @@ def test_training_rejects_tampered_dataset_manifest(tmp_path: Path) -> None:
     parent = record()
     release_dir = tmp_path / "data"
     release = DatasetBuilder().build((parent,), release_dir, "fixture", "1")
+    qualification = tmp_path / "qualification.json"
+    qualification.write_text("qualified", encoding="utf-8")
+    registry = approve_training_gates(tmp_path, release_dir / "manifest.json", qualification)
     tampered = release.model_copy(update={"accepted_records": 2})
 
     with pytest.raises(ValueError, match="manifest hash"):
         TrainingDatasetBuilder().build(
-            tampered, release_dir, tmp_path / "training", "fixture-train", "1"
+            tampered, release_dir, release_dir / "manifest.json", registry,
+            tmp_path / "training", "fixture-train", "1"
+        )
+
+
+def test_training_requires_approved_milestones(tmp_path: Path) -> None:
+    release_dir = tmp_path / "data"
+    release = DatasetBuilder().build((record(),), release_dir, "fixture", "1")
+
+    with pytest.raises(ValueError, match="M2 must be approved"):
+        TrainingDatasetBuilder().build(
+            release, release_dir, release_dir / "manifest.json",
+            MilestoneRegistry(tmp_path / "milestones"),
+            tmp_path / "training", "fixture-train", "1",
+        )
+
+
+def test_training_requires_qualification_in_m2_evidence(tmp_path: Path) -> None:
+    release_dir = tmp_path / "data"
+    release = DatasetBuilder().build((record(),), release_dir, "fixture", "1")
+    qualification = tmp_path / "different-qualification.json"
+    qualification.write_text("different", encoding="utf-8")
+    registry = approve_training_gates(
+        tmp_path, release_dir / "manifest.json", qualification
+    )
+
+    with pytest.raises(ValueError, match="absent from approved M2 evidence"):
+        TrainingDatasetBuilder().build(
+            release, release_dir, release_dir / "manifest.json", registry,
+            tmp_path / "training", "fixture-train", "1",
         )
 
 

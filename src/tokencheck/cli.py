@@ -383,12 +383,19 @@ def export_training(
     output_dir: Annotated[Path, typer.Option("--output")],
     name: Annotated[str, typer.Option("--name")],
     version: Annotated[str, typer.Option("--version")],
+    milestone_registry: Annotated[Path, typer.Option("--milestone-registry")] = Path("var/milestones"),
     max_completion_tokens: Annotated[int, typer.Option("--max-completion-tokens", min=1)] = 2048,
 ) -> None:
     """Export checksummed records from a frozen dataset release."""
     release = DatasetRelease.model_validate_json(dataset_manifest.read_text(encoding="utf-8"))
     training_release = TrainingDatasetBuilder(max_completion_tokens).build(
-        release, dataset_manifest.parent, output_dir, name, version
+        release,
+        dataset_manifest.parent,
+        dataset_manifest,
+        MilestoneRegistry(milestone_registry),
+        output_dir,
+        name,
+        version,
     )
     typer.echo(training_release.model_dump_json(indent=2))
 

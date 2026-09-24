@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -57,6 +58,8 @@ class DatasetRecord(DatasetModel):
                     f"{self.training_eligibility.value} records require an {expected_source} "
                     "qualification"
                 )
+            if re.fullmatch(r"[0-9a-f]{64}", self.qualification_id) is None:
+                raise ValueError("qualification ID must be a lowercase SHA-256 digest")
         elif self.qualification_id is not None or self.qualification_source is not None:
             raise ValueError("only gold or silver records may carry training qualification")
         return self

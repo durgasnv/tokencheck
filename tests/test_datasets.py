@@ -16,7 +16,7 @@ def record(identifier: str, group: str, response: str = "There are 2 items.") ->
         source_record_id=identifier, source_group=group, license="CC0-1.0",
         task="qa", prompt=f"prompt {identifier}", response=response,
         training_eligibility=TrainingEligibility.GOLD,
-        qualification_id=f"adjudication-{identifier}",
+        qualification_id="a" * 64,
         qualification_source="human_adjudication",
     )
 
@@ -61,7 +61,7 @@ def test_trusted_eligibility_requires_matching_qualification() -> None:
     silver = record("silver", "group").model_dump()
     silver.update(
         training_eligibility=TrainingEligibility.SILVER,
-        qualification_id="consensus-silver",
+        qualification_id="b" * 64,
         qualification_source="calibrated_evaluator_consensus",
     )
     assert DatasetRecord.model_validate(silver).training_eligibility == TrainingEligibility.SILVER
