@@ -32,6 +32,7 @@ training.
 - [Dataset and storage schema](docs/data-schema.md)
 - [Implementation status](docs/implementation-status.md)
 - [Beginner-oriented process handbook](docs/process-guides/README.md)
+- [Machine-learning training guides](docs/learning-guides/README.md)
 
 ## Proposed workflow
 
