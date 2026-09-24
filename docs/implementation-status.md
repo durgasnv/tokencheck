@@ -76,6 +76,8 @@ Implemented:
   non-factual claim labels.
 - Structured evaluator results, confidence, calibration metrics, consensus,
   disagreement quarantine, and training eligibility policy.
+- Equal-weight evaluator-family consensus with within-family and cross-family
+  disagreement; silver eligibility requires at least two distinct families.
 - Append-only evaluation records and a local `tokencheck evaluate` command.
 
 The lexical detector is a transparent baseline, not a replacement for a

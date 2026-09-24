@@ -43,11 +43,15 @@ and calibrate each one against human gold labels.
 ## Consensus and eligibility
 
 TokenCheck keeps a vector of dimension scores rather than one opaque number.
-Multiple active judgments are averaged, and variation in hallucination
-probabilities becomes a disagreement score.
+Each judgment identifies its evaluator family. Judgments within one family are
+averaged first, followed by an equal-weight average across families. This
+prevents several checkpoints or prompts from one model family from outvoting a
+genuinely independent family. The disagreement score covers variation both
+within a family and across families.
 
 - Human-adjudicated records may become `gold_eligible`.
-- Calibrated multi-evaluator consensus may become `silver_eligible`.
+- Calibrated consensus from at least two distinct evaluator families may become
+  `silver_eligible`.
 - A single or weak automated signal remains `analysis_only`.
 - High disagreement, missing evidence, novelty, or injection risk is
   `quarantined`.
@@ -84,6 +88,8 @@ PYTHONPATH=src python -m tokencheck evaluate <interaction-id> \
 ## Common failures
 
 - Letting the generator evaluate itself as the only judge.
+- Counting multiple prompts or checkpoints from one evaluator family as
+  independent judges.
 - Treating confidence written in prose as calibrated probability.
 - Hiding evaluator disagreement inside an average.
 - Using a reference answer that leaked from the training set.

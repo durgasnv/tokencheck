@@ -100,6 +100,7 @@ The canonical JSONL/Parquet export should follow this structure:
   ],
   "evaluation": {
     "rubric_version": "string",
+    "evaluator_family": "string",
     "correctness": 0.0,
     "relevance": 0.0,
     "completeness": 0.0,
