@@ -33,6 +33,19 @@ with activations and optimizer state.
 
 ## Selection constraints
 
+For the first MVP benchmark, screen decoder-only instruction models in the
+approximately 0.5–1.0 billion parameter range, with a maximum initial context
+window of 4,096 tokens and CPU execution. This is a candidate-search boundary,
+not a claim that every model in the range will fit. Checkpoint dtype,
+architecture, tokenizer, runtime overhead, and current WSL memory availability
+can make a nominally small model unsuitable.
+
+Do not advance a candidate merely because its parameter count falls in this
+range. It must load and generate locally while leaving adequate memory margin,
+and its measured latency must be acceptable for the baseline study. If no
+candidate meets those conditions, reduce the size or context requirement rather
+than relying on swapping or memory exhaustion.
+
 Before accepting a target model:
 
 1. Confirm its license permits the intended evaluation and post-training use.
