@@ -36,6 +36,7 @@ from tokencheck.hashing import sha256_text
 from tokencheck.governance.models import Milestone
 from tokencheck.governance.registry import MilestoneRegistry
 from tokencheck.monitoring.report import build_report
+from tokencheck.model_selection import ModelCandidate, qualify_model_candidate
 from tokencheck.runtime import (
     RuntimePaths,
     build_huggingface_orchestrator,
@@ -43,6 +44,7 @@ from tokencheck.runtime import (
 )
 from tokencheck.storage.repository import InteractionRepository
 from tokencheck.system.hardware import inspect_hardware
+from tokencheck.system.hardware import HardwareReport
 from tokencheck.tokenization.registry import default_registry as tokenizer_registry
 from tokencheck.training.builder import TrainingDatasetBuilder
 from tokencheck.training.models import TrainingRunConfig
@@ -179,6 +181,27 @@ def list_models() -> None:
     """List built-in local model adapters."""
     for name in generator_registry().names():
         typer.echo(name)
+
+
+@models_app.command("qualify")
+def qualify_model(
+    candidate_path: Annotated[
+        Path, typer.Option("--candidate", exists=True, dir_okay=False)
+    ],
+    hardware_path: Annotated[
+        Path, typer.Option("--hardware", exists=True, dir_okay=False)
+    ],
+    output_path: Annotated[Path, typer.Option("--output", dir_okay=False)],
+) -> None:
+    """Qualify manually provisioned model assets against local capacity."""
+    candidate = ModelCandidate.model_validate_json(candidate_path.read_text(encoding="utf-8"))
+    hardware = HardwareReport.model_validate_json(hardware_path.read_text(encoding="utf-8"))
+    report = qualify_model_candidate(candidate, hardware)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    typer.echo(report.model_dump_json(indent=2))
+    if not report.compatible:
+        raise typer.Exit(1)
 
 
 @tokens_app.command("inspect")
