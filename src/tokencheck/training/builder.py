@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from tokencheck.datasets.builder import DatasetBuilder
 from tokencheck.datasets.models import DatasetRecord, DatasetRelease
 from tokencheck.domain import TrainingEligibility
 from tokencheck.hashing import sha256_bytes, sha256_json
@@ -19,12 +20,13 @@ class TrainingDatasetBuilder:
 
     def build(
         self,
-        records: tuple[DatasetRecord, ...],
         dataset_release: DatasetRelease,
+        dataset_release_dir: Path,
         output_dir: Path,
         name: str,
         version: str,
     ) -> TrainingDatasetRelease:
+        records = DatasetBuilder().verify_release(dataset_release, dataset_release_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         parents = {record.record_id: record for record in records if not record.synthetic}
         trusted = {

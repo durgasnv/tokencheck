@@ -25,11 +25,36 @@ def test_training_exports_only_qualified_records(tmp_path: Path) -> None:
     synthetic = generate_corruptions(parent)
     release = DatasetBuilder().build((parent, *synthetic), tmp_path / "data", "fixture", "1")
     training = TrainingDatasetBuilder().build(
-        (parent, *synthetic), release, tmp_path / "training", "fixture-train", "1"
+        release, tmp_path / "data", tmp_path / "training", "fixture-train", "1"
     )
     assert training.sft.records == 1
     assert training.dpo.records == len(synthetic)
     assert (tmp_path / "training" / "training-manifest.json").is_file()
+
+
+def test_training_rejects_dataset_artifact_tampering(tmp_path: Path) -> None:
+    parent = record()
+    release_dir = tmp_path / "data"
+    release = DatasetBuilder().build((parent,), release_dir, "fixture", "1")
+    populated = next(artifact for artifact in release.splits.values() if artifact.records)
+    (release_dir / populated.path).write_text("tampered\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        TrainingDatasetBuilder().build(
+            release, release_dir, tmp_path / "training", "fixture-train", "1"
+        )
+
+
+def test_training_rejects_tampered_dataset_manifest(tmp_path: Path) -> None:
+    parent = record()
+    release_dir = tmp_path / "data"
+    release = DatasetBuilder().build((parent,), release_dir, "fixture", "1")
+    tampered = release.model_copy(update={"accepted_records": 2})
+
+    with pytest.raises(ValueError, match="manifest hash"):
+        TrainingDatasetBuilder().build(
+            tampered, release_dir, tmp_path / "training", "fixture-train", "1"
+        )
 
 
 def test_promotion_rejects_protected_regression() -> None:

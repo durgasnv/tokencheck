@@ -379,18 +379,16 @@ def synthesize_dataset(
 
 @training_app.command("export")
 def export_training(
-    records_path: Annotated[Path, typer.Option("--records", exists=True, dir_okay=False)],
     dataset_manifest: Annotated[Path, typer.Option("--dataset-manifest", exists=True, dir_okay=False)],
     output_dir: Annotated[Path, typer.Option("--output")],
     name: Annotated[str, typer.Option("--name")],
     version: Annotated[str, typer.Option("--version")],
     max_completion_tokens: Annotated[int, typer.Option("--max-completion-tokens", min=1)] = 2048,
 ) -> None:
-    """Export trusted local records in SFT and DPO formats."""
-    records = DatasetBuilder().load_jsonl(records_path)
+    """Export checksummed records from a frozen dataset release."""
     release = DatasetRelease.model_validate_json(dataset_manifest.read_text(encoding="utf-8"))
     training_release = TrainingDatasetBuilder(max_completion_tokens).build(
-        records, release, output_dir, name, version
+        release, dataset_manifest.parent, output_dir, name, version
     )
     typer.echo(training_release.model_dump_json(indent=2))
 
