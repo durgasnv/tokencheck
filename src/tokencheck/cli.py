@@ -20,6 +20,7 @@ from tokencheck.annotation.models import (
 from tokencheck.annotation.reliability import agreement_report
 from tokencheck.annotation.store import AnnotationStore
 from tokencheck.baseline import markdown_report, summarize
+from tokencheck.benchmark import BenchmarkCase, run_benchmark
 from tokencheck.continuous.cycle import LearningCycleRegistry
 from tokencheck.continuous.models import CycleStage, SelectionCandidate
 from tokencheck.continuous.selection import AuditSelectionPolicy
@@ -36,7 +37,12 @@ from tokencheck.hashing import sha256_text
 from tokencheck.governance.models import Milestone
 from tokencheck.governance.registry import MilestoneRegistry
 from tokencheck.monitoring.report import build_report
-from tokencheck.model_selection import ModelCandidate, qualify_model_candidate
+from tokencheck.model_selection import (
+    ModelCandidate,
+    ModelQualificationReport,
+    qualify_model_candidate,
+    verify_qualified_assets,
+)
 from tokencheck.runtime import (
     RuntimePaths,
     build_huggingface_orchestrator,
@@ -201,6 +207,69 @@ def qualify_model(
     output_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
     typer.echo(report.model_dump_json(indent=2))
     if not report.compatible:
+        raise typer.Exit(1)
+
+
+@models_app.command("benchmark")
+def benchmark_model(
+    suite_path: Annotated[Path, typer.Option("--suite", exists=True, dir_okay=False)],
+    output_path: Annotated[Path, typer.Option("--output", dir_okay=False)],
+    benchmark_id: Annotated[str, typer.Option("--benchmark-id")],
+    root: RootOption = Path("var"),
+    model: Annotated[str, typer.Option("--model")] = "echo",
+    model_path: Annotated[
+        Path | None, typer.Option("--model-path", exists=True, file_okay=False)
+    ] = None,
+    qualification_path: Annotated[
+        Path | None, typer.Option("--qualification", exists=True, dir_okay=False)
+    ] = None,
+    revision: Annotated[str, typer.Option("--revision")] = "local",
+    context_window: Annotated[int, typer.Option("--context-window", min=1)] = 8192,
+    device: Annotated[str, typer.Option("--device")] = "cpu",
+    max_new_tokens: Annotated[int, typer.Option("--max-new-tokens", min=1)] = 128,
+    repetitions: Annotated[int, typer.Option("--repetitions", min=1)] = 1,
+) -> None:
+    """Benchmark a qualified local model on a frozen local prompt suite."""
+    if model_path is not None:
+        if qualification_path is None:
+            raise typer.BadParameter("--qualification is required with --model-path")
+        qualification = ModelQualificationReport.model_validate_json(
+            qualification_path.read_text(encoding="utf-8")
+        )
+        if Path(qualification.candidate.local_path).resolve() != model_path.resolve():
+            raise typer.BadParameter("qualification references a different model path")
+        if qualification.candidate.revision != revision:
+            raise typer.BadParameter("qualification references a different model revision")
+        failures = verify_qualified_assets(qualification)
+        if failures:
+            raise typer.BadParameter("; ".join(failures))
+    elif qualification_path is not None:
+        raise typer.BadParameter("--qualification requires --model-path")
+    cases: list[BenchmarkCase] = []
+    with suite_path.open(encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, start=1):
+            if not line.strip():
+                continue
+            try:
+                cases.append(BenchmarkCase.model_validate_json(line))
+            except Exception as error:
+                raise typer.BadParameter(
+                    f"invalid benchmark case at line {line_number}: {error}"
+                ) from error
+    orchestrator = _orchestrator(
+        root, model, model_path, revision, context_window, device
+    )
+    report = run_benchmark(
+        orchestrator,
+        tuple(cases),
+        GenerationParameters(max_new_tokens=max_new_tokens),
+        benchmark_id,
+        repetitions,
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    typer.echo(report.model_dump_json(indent=2))
+    if report.failures:
         raise typer.Exit(1)
 
 

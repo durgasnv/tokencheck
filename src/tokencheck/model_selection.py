@@ -63,6 +63,29 @@ class ModelQualificationReport(SelectionModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
+def verify_qualified_assets(report: ModelQualificationReport) -> tuple[str, ...]:
+    failures: list[str] = []
+    if not report.compatible:
+        failures.append("model qualification report is not compatible")
+    model_path = Path(report.candidate.local_path).resolve()
+    if not model_path.is_dir():
+        return (*failures, "qualified model directory does not exist")
+    files = tuple(sorted(path for path in model_path.rglob("*") if path.is_file()))
+    if any(path.is_symlink() for path in files):
+        failures.append("qualified model directory contains symbolic links")
+    current_paths = {
+        str(path.relative_to(model_path)): path for path in files if not path.is_symlink()
+    }
+    if set(current_paths) != set(report.asset_hashes):
+        failures.append("qualified model file set changed")
+    for relative_path in sorted(set(current_paths) & set(report.asset_hashes)):
+        if sha256_file(current_paths[relative_path]) != report.asset_hashes[relative_path]:
+            failures.append(f"qualified model asset changed: {relative_path}")
+    if sum(path.stat().st_size for path in current_paths.values()) != report.asset_bytes:
+        failures.append("qualified model asset size changed")
+    return tuple(failures)
+
+
 def qualify_model_candidate(
     candidate: ModelCandidate, hardware: HardwareReport
 ) -> ModelQualificationReport:

@@ -139,3 +139,48 @@ def test_token_fixture_cli_round_trip(tmp_path: Path) -> None:
     )
     assert verified.exit_code == 0, verified.output
     assert json.loads(verified.stdout)["passed"] is True
+
+
+def test_model_benchmark_cli_writes_operational_report(tmp_path: Path) -> None:
+    suite = tmp_path / "suite.jsonl"
+    suite.write_text(
+        json.dumps({
+            "case_id": "plain",
+            "messages": [{"role": "user", "content": "hello"}],
+            "task": "instruction_following",
+            "language": "en",
+            "domain": "general",
+        }) + "\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "benchmark.json"
+    result = runner.invoke(
+        app,
+        [
+            "models", "benchmark", "--suite", str(suite), "--output", str(output),
+            "--benchmark-id", "cli-fixture", "--root", str(tmp_path / "var"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["generated"] == 1
+    assert report["network_required"] is False
+
+
+def test_real_model_benchmark_requires_qualification(tmp_path: Path) -> None:
+    suite = tmp_path / "suite.jsonl"
+    suite.write_text("", encoding="utf-8")
+    model = tmp_path / "model"
+    model.mkdir()
+    result = runner.invoke(
+        app,
+        [
+            "models", "benchmark", "--suite", str(suite),
+            "--output", str(tmp_path / "out.json"), "--benchmark-id", "real",
+            "--model", "huggingface-local", "--model-path", str(model),
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "--qualification is required" in result.output

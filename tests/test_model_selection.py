@@ -6,7 +6,11 @@ from typer.testing import CliRunner
 
 from tokencheck.cli import app
 from tokencheck.hashing import sha256_file
-from tokencheck.model_selection import ModelCandidate, qualify_model_candidate
+from tokencheck.model_selection import (
+    ModelCandidate,
+    qualify_model_candidate,
+    verify_qualified_assets,
+)
 from tokencheck.system.hardware import HardwareReport
 
 
@@ -71,6 +75,12 @@ def test_model_candidate_qualification_hashes_assets(tmp_path: Path) -> None:
         model_path / "model.safetensors"
     )
     assert report.failures == ()
+    assert verify_qualified_assets(report) == ()
+
+    (model_path / "model.safetensors").write_bytes(b"changed")
+    assert "qualified model asset changed: model.safetensors" in verify_qualified_assets(
+        report
+    )
 
 
 def test_model_candidate_rejects_capacity_and_remote_code(tmp_path: Path) -> None:
