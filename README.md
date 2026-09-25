@@ -97,6 +97,13 @@ PYTHONPATH=src python -m tokencheck models qualify \
   --candidate local-model-candidate.json \
   --hardware var/hardware-report.json \
   --output var/model-qualification.json
+PYTHONPATH=src python -m tokencheck models benchmark \
+  --suite examples/benchmark-suite.jsonl \
+  --output var/model-benchmark.json \
+  --benchmark-id target-baseline-001 \
+  --model huggingface-local --model-path /absolute/path/to/model \
+  --qualification var/model-qualification.json \
+  --revision immutable-revision --context-window 4096
 ```
 
 Use [the candidate template](configs/models/candidate-template.json) and follow

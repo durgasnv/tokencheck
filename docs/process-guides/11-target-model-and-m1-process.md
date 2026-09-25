@@ -107,7 +107,49 @@ Record load failures, peak memory, latency, input/output tokens, finish reason,
 and whether the model follows the bounded instruction. A smoke test proves only
 that the model loads and generates.
 
-## Step 6: capture golden token fixtures
+## Step 6: run the frozen operational benchmark
+
+The repository includes a small
+[starter benchmark suite](../../examples/benchmark-suite.jsonl). Review and
+version a representative suite before using results for model selection.
+
+```bash
+PYTHONPATH=src python -m tokencheck models benchmark \
+  --suite examples/benchmark-suite.jsonl \
+  --output var/target-benchmark.json \
+  --benchmark-id target-baseline-001 \
+  --root var \
+  --model huggingface-local \
+  --model-path /absolute/path/to/model \
+  --qualification var/model-qualification.json \
+  --revision immutable-revision \
+  --context-window 4096 \
+  --device cpu \
+  --max-new-tokens 128 \
+  --repetitions 3
+```
+
+Immediately before loading the model, the command verifies that the
+qualification is compatible and that its path, revision, file set, sizes, and
+asset hashes still match. Every case and repetition is persisted as an
+interaction. The report records slice metadata, token counts, latency, output
+tokens per second, finish reason, interaction ID, and response hash, followed by
+aggregate mean, median, and p95 latency and throughput.
+
+The model is constructed before timed generation, so the report does not
+measure checkpoint load time. It also does not currently measure peak memory.
+Collect those separately during the smoke and capacity run. The report contains
+no correctness or hallucination judgment; later evaluation must inspect the
+stored responses.
+
+Benchmark request IDs are deterministic. Reusing the same benchmark ID, suite,
+and settings reuses persisted interactions for safe replay. Use a new reviewed
+benchmark ID when a genuinely fresh timing sample is required.
+
+The bundled echo model may run the suite to test plumbing, but its measurements
+must not be used to select a production model.
+
+## Step 7: capture golden token fixtures
 
 Use reviewer-attributed fixtures that exercise different serialization cases.
 The minimum recommended set includes:
@@ -138,7 +180,7 @@ Capture fixtures only after confirming the candidate revision and asset hashes.
 Changing the tokenizer, chat template, or checkpoint requires new fixtures and
 review.
 
-## Step 7: verify consumed token IDs
+## Step 8: verify consumed token IDs
 
 ```bash
 PYTHONPATH=src python -m tokencheck tokens verify-fixtures \
@@ -155,7 +197,7 @@ repeatability, compares tokenizer identity/revision and template hash, compares
 the token count and token-ID hash, then verifies that generation consumed those
 exact IDs.
 
-## Step 8: assemble M1 evidence
+## Step 9: assemble M1 evidence
 
 Include at least:
 
