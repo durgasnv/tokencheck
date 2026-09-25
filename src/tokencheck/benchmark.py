@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import platform
 from datetime import UTC, datetime
 from statistics import fmean, median
 from typing import Literal
@@ -68,6 +69,7 @@ class BenchmarkReport(BenchmarkModel):
     median_latency_ms: float = Field(ge=0)
     p95_latency_ms: float = Field(ge=0)
     mean_output_tokens_per_second: float = Field(ge=0)
+    process_peak_rss_bytes: int | None = Field(default=None, ge=0)
     network_required: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -77,6 +79,15 @@ def _percentile_95(values: list[float]) -> float:
         return 0.0
     ordered = sorted(values)
     return ordered[max(0, math.ceil(0.95 * len(ordered)) - 1)]
+
+
+def _process_peak_rss_bytes() -> int | None:
+    try:
+        import resource
+    except ImportError:
+        return None
+    peak = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+    return peak if platform.system() == "Darwin" else peak * 1024
 
 
 def run_benchmark(
@@ -161,4 +172,5 @@ def run_benchmark(
         median_latency_ms=median(latencies) if latencies else 0,
         p95_latency_ms=_percentile_95(latencies),
         mean_output_tokens_per_second=fmean(throughputs) if throughputs else 0,
+        process_peak_rss_bytes=_process_peak_rss_bytes(),
     )

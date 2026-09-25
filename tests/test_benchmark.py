@@ -52,6 +52,7 @@ def test_benchmark_records_tokens_latency_throughput_and_slices(tmp_path: Path) 
     assert report.total_input_tokens > 0
     assert report.total_output_tokens > 0
     assert report.p95_latency_ms >= report.median_latency_ms
+    assert report.process_peak_rss_bytes is None or report.process_peak_rss_bytes > 0
     assert {result.language for result in report.results} == {"en", "multilingual"}
     assert all(result.response_sha256 for result in report.results)
     assert all(result.interaction_id for result in report.results)
