@@ -137,10 +137,12 @@ tokens per second, finish reason, interaction ID, and response hash, followed by
 aggregate mean, median, and p95 latency and throughput.
 
 The model is constructed before timed generation, so the report does not
-measure checkpoint load time. It also does not currently measure peak memory.
-Collect those separately during the smoke and capacity run. The report contains
-no correctness or hallucination judgment; later evaluation must inspect the
-stored responses.
+measure checkpoint load time. On supported operating systems it records the
+process peak resident-set-size high-water mark, which includes imports and model
+loading in the same process. This is not an isolated model-memory delta and does
+not measure GPU VRAM. Collect device-specific memory separately during the
+capacity run. The report contains no correctness or hallucination judgment;
+later evaluation must inspect the stored responses.
 
 Benchmark request IDs are deterministic. Reusing the same benchmark ID, suite,
 and settings reuses persisted interactions for safe replay. Use a new reviewed

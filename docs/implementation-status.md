@@ -57,7 +57,7 @@ Implemented:
   symlink rejection, and hardware compatibility reports.
 - Qualification-gated local prompt-suite benchmarks with persisted
   interactions, slice metadata, token counts, latency percentiles, throughput,
-  failure continuation, and response hashes.
+  process peak RSS, failure continuation, and response hashes.
 - Local interaction, JSONL batch, token inspection, model listing, record
   display, doctor, and baseline-report CLI commands.
 - Transactional persistence, deterministic idempotent replay, and operational
@@ -70,8 +70,9 @@ Blocked by missing local assets, not code:
   installed.
 - Correctness and hallucination baselines begin in phase 4 after evidence and
   calibrated evaluation components exist.
-- Peak-memory and model-load measurements still require an external local
-  capacity observation; the benchmark currently times generation only.
+- Model-load duration, GPU VRAM, and isolated model-memory measurements still
+  require a separate local capacity observation; the benchmark times generation
+  and reports the process-wide RSS high-water mark.
 
 The echo model is an engineering reference only and must never be represented
 as a quality baseline or production model.
