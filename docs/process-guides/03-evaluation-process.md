@@ -19,14 +19,23 @@ disagreement, feedback, abstention, and training eligibility.
 
 1. Load an immutable stored interaction.
 2. Load explicitly supplied local evidence documents.
-3. Split the response into candidate factual claims.
-4. Retrieve relevant evidence for each claim.
-5. Run claim/evidence detectors.
-6. Run one or more evaluator components.
-7. Preserve every individual judgment.
-8. Calculate consensus, confidence, and disagreement.
-9. Abstain and quarantine when evidence or agreement is insufficient.
-10. Persist the evaluation as a new append-only record.
+3. Canonically serialize the ordered evidence documents and save that snapshot
+   in content-addressed storage.
+4. Split the response into candidate factual claims.
+5. Retrieve relevant evidence for each claim.
+6. Run claim/evidence detectors.
+7. Run one or more evaluator components.
+8. Preserve every individual judgment.
+9. Calculate consensus, confidence, and disagreement.
+10. Abstain and quarantine when evidence or agreement is insufficient.
+11. Persist the evaluation and evidence-snapshot SHA-256 as a new append-only
+    record.
+
+The evidence hash makes an evaluation reproducible even when a source JSONL
+file is later moved or edited. Rereading the snapshot verifies its checksum
+before returning its contents. Evidence snapshots may contain sensitive source
+text, so the artifact directory requires the same access and retention controls
+as prompts and responses.
 
 ## Current detector and evaluator
 

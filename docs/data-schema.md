@@ -99,6 +99,7 @@ The canonical JSONL/Parquet export should follow this structure:
     }
   ],
   "evaluation": {
+    "evidence_artifact_sha256": "sha256",
     "rubric_version": "string",
     "evaluator_family": "string",
     "correctness": 0.0,
