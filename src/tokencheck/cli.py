@@ -19,6 +19,7 @@ from tokencheck.annotation.models import (
 )
 from tokencheck.annotation.reliability import agreement_report
 from tokencheck.annotation.store import AnnotationStore
+from tokencheck.artifacts import ArtifactStore
 from tokencheck.baseline import markdown_report, summarize
 from tokencheck.benchmark import BenchmarkCase, run_benchmark
 from tokencheck.continuous.cycle import LearningCycleRegistry
@@ -456,7 +457,10 @@ def evaluate(
     if interaction is None:
         typer.echo(f"interaction not found: {interaction_id}", err=True)
         raise typer.Exit(1)
-    evaluation = EvaluationPipeline().evaluate(interaction, _read_evidence(evidence_path))
+    artifacts = ArtifactStore(RuntimePaths(root.resolve()).artifacts)
+    evaluation = EvaluationPipeline(artifacts).evaluate(
+        interaction, _read_evidence(evidence_path)
+    )
     repository.save_evaluation(evaluation)
     typer.echo(evaluation.model_dump_json(indent=2))
 

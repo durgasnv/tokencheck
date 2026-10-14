@@ -40,7 +40,9 @@ def test_evaluation_links_claims_to_local_evidence(tmp_path: Path) -> None:
             authoritative=True,
         ),
     )
-    result = EvaluationPipeline().evaluate(record, evidence)
+    result = EvaluationPipeline(ArtifactStore(tmp_path / "evidence-artifacts")).evaluate(
+        record, evidence
+    )
     repository.save_evaluation(result)
     assert result.claims[0].evidence_ids == ("geo-1",)
     assert result.claims[0].label.value == "supported"
@@ -49,7 +51,9 @@ def test_evaluation_links_claims_to_local_evidence(tmp_path: Path) -> None:
 
 def test_missing_evidence_is_not_labeled_false(tmp_path: Path) -> None:
     _, record = interaction(tmp_path, "Unknown fact.")
-    result = EvaluationPipeline().evaluate(record, ())
+    result = EvaluationPipeline(ArtifactStore(tmp_path / "evidence-artifacts")).evaluate(
+        record, ()
+    )
     assert result.claims[0].label.value == "not_enough_information"
 
 

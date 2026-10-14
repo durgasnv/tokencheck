@@ -169,6 +169,7 @@ class EvaluationRecord(FrozenModel):
     evaluation_id: UUID = Field(default_factory=uuid4)
     interaction_id: UUID
     created_at: datetime = Field(default_factory=utc_now)
+    evidence_artifact_sha256: str | None = None
     claims: tuple[ClaimAssessment, ...]
     judgments: tuple[EvaluatorJudgment, ...]
     consensus_scores: QualityScores
