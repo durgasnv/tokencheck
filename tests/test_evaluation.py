@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,7 @@ def interaction(tmp_path: Path, prompt: str):
 
 def test_evaluation_links_claims_to_local_evidence(tmp_path: Path) -> None:
     repository, record = interaction(tmp_path, "Paris is in France.")
+    evidence_artifacts = ArtifactStore(tmp_path / "evidence-artifacts")
     evidence = (
         EvidenceDocument(
             evidence_id="geo-1",
@@ -40,21 +42,24 @@ def test_evaluation_links_claims_to_local_evidence(tmp_path: Path) -> None:
             authoritative=True,
         ),
     )
-    result = EvaluationPipeline(ArtifactStore(tmp_path / "evidence-artifacts")).evaluate(
-        record, evidence
-    )
+    result = EvaluationPipeline(evidence_artifacts).evaluate(record, evidence)
     repository.save_evaluation(result)
     assert result.claims[0].evidence_ids == ("geo-1",)
     assert result.claims[0].label.value == "supported"
+    assert result.evidence_artifact_sha256 is not None
+    stored_evidence = json.loads(
+        evidence_artifacts.get_text(result.evidence_artifact_sha256)
+    )
+    assert EvidenceDocument.model_validate(stored_evidence[0]) == evidence[0]
     assert repository.list_evaluations() == (result,)
 
 
 def test_missing_evidence_is_not_labeled_false(tmp_path: Path) -> None:
     _, record = interaction(tmp_path, "Unknown fact.")
-    result = EvaluationPipeline(ArtifactStore(tmp_path / "evidence-artifacts")).evaluate(
-        record, ()
-    )
+    evidence_artifacts = ArtifactStore(tmp_path / "evidence-artifacts")
+    result = EvaluationPipeline(evidence_artifacts).evaluate(record, ())
     assert result.claims[0].label.value == "not_enough_information"
+    assert evidence_artifacts.get_text(result.evidence_artifact_sha256) == "[]"
 
 
 def judgment(

@@ -89,7 +89,11 @@ def test_evaluate_command_uses_local_evidence(tmp_path: Path) -> None:
         ["evaluate", "--root", str(root), interaction["interaction_id"], "--evidence", str(evidence)],
     )
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout)["claims"][0]["label"] == "supported"
+    evaluation = json.loads(result.stdout)
+    assert evaluation["claims"][0]["label"] == "supported"
+    evidence_hash = evaluation["evidence_artifact_sha256"]
+    evidence_artifact = root / "artifacts" / evidence_hash[:2] / evidence_hash[2:]
+    assert evidence_artifact.is_file()
 
 
 def test_cycle_cli_rejects_skipping_required_stages(tmp_path: Path) -> None:
