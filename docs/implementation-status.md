@@ -38,6 +38,8 @@ Implemented:
 - Exact UTF-8 byte tokenizer/chat template for the reference model.
 - Separate user, system, history, serialized-input, output, total, special,
   character, and byte counts.
+- Explicit local-tool context-token counts and generation output-token
+  throughput.
 - Context-window rejection and explicit truncation metadata.
 - Tokenizer/chat-template identities and hashes.
 - Offline-only Hugging Face tokenizer adapter using local assets.

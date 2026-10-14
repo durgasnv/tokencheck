@@ -44,15 +44,31 @@ ID after correcting its cause.
 ## Token measurements
 
 `user_text_tokens` counts the latest visible user content. `system_tokens` and
-`history_tokens` describe other visible message content. These component counts
-are useful for analysis but may not sum to `serialized_input_tokens` because
-the serialized input also contains special tokens and template formatting.
+`history_tokens` describe system instructions and earlier conversational
+content. `context_tokens` counts content carried in explicit local-tool
+messages, such as retrieved evidence. Context embedded directly in a user or
+system message remains part of that message's count because the tokenizer
+cannot safely infer which text is evidence.
+
+These component counts are useful for analysis but may not sum to
+`serialized_input_tokens` because the serialized input also contains special
+tokens and template formatting.
 
 `total_tokens` is always:
 
 ```text
 serialized_input_tokens + output_tokens
 ```
+
+`tokens_per_second` measures output-token throughput during generation:
+
+```text
+output_tokens / (generation_latency_ms / 1000)
+```
+
+It excludes model-loading and prompt-tokenization time. The measurement should
+therefore be compared only between runs whose model-loading and timing scope are
+equivalent.
 
 The tokenizer name, revision, implementation version, and chat-template hash
 are stored with each measurement. Token counts from different tokenizers must
