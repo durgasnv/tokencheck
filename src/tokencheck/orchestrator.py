@@ -99,9 +99,15 @@ class InteractionOrchestrator:
             user_text_tokens=prompt.user_text_tokens,
             system_tokens=prompt.system_tokens,
             history_tokens=prompt.history_tokens,
+            context_tokens=prompt.context_tokens,
             serialized_input_tokens=len(generation.input_token_ids),
             output_tokens=len(generation.output_token_ids),
             total_tokens=len(generation.input_token_ids) + len(generation.output_token_ids),
+            tokens_per_second=(
+                len(generation.output_token_ids) / (generation.latency_ms / 1000)
+                if generation.latency_ms > 0
+                else 0.0
+            ),
             special_tokens=prompt.special_tokens,
             characters_in=len(visible_input),
             characters_out=len(generation.response),

@@ -138,8 +138,13 @@ class InteractionRepository:
             )
             tokens = record.tokens
             connection.execute(
-                "INSERT INTO token_measurements VALUES "
-                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO token_measurements "
+                "(interaction_id, method, user_text_tokens, system_tokens, "
+                "history_tokens, serialized_input_tokens, output_tokens, total_tokens, "
+                "special_tokens, characters_in, characters_out, bytes_in, bytes_out, "
+                "context_window, truncated, truncation_policy, context_tokens, "
+                "tokens_per_second) VALUES "
+                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     str(record.interaction_id),
                     tokens.method,
@@ -157,6 +162,8 @@ class InteractionRepository:
                     tokens.context_window,
                     int(tokens.truncated),
                     tokens.truncation_policy,
+                    tokens.context_tokens,
+                    tokens.tokens_per_second,
                 ),
             )
             connection.execute(

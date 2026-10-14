@@ -81,19 +81,25 @@ class HuggingFaceLocalTokenizer:
             for message in messages
             if message.role == "system"
         )
+        context_count = sum(
+            len(self.encode_text(message.content))
+            for message in messages
+            if message.role == "tool"
+        )
         history_count = sum(
             len(self.encode_text(message.content))
             for index, message in enumerate(messages)
-            if message.role != "system" and not (
+            if message.role not in {"system", "tool"} and not (
                 message.role == "user" and index == last_user_index
             )
         )
-        content_count = user_count + system_count + history_count
+        content_count = user_count + system_count + history_count + context_count
         return PromptEncoding(
             token_ids=token_ids,
             serialized_text=serialized,
             user_text_tokens=user_count,
             system_tokens=system_count,
             history_tokens=history_count,
+            context_tokens=context_count,
             special_tokens=max(0, len(token_ids) - content_count),
         )

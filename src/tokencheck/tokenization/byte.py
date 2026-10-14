@@ -58,6 +58,7 @@ class ByteChatTokenizer:
         user_text_tokens = 0
         system_tokens = 0
         history_tokens = 0
+        context_tokens = 0
         special_tokens = 1
         last_user_index = max(
             (index for index, message in enumerate(messages) if message.role == "user"),
@@ -71,6 +72,8 @@ class ByteChatTokenizer:
             special_tokens += 2
             if message.role == "system":
                 system_tokens += len(content_ids)
+            elif message.role == "tool":
+                context_tokens += len(content_ids)
             elif message.role == "user" and index == last_user_index:
                 user_text_tokens += len(content_ids)
             else:
@@ -91,5 +94,6 @@ class ByteChatTokenizer:
             user_text_tokens=user_text_tokens,
             system_tokens=system_tokens,
             history_tokens=history_tokens,
+            context_tokens=context_tokens,
             special_tokens=special_tokens,
         )

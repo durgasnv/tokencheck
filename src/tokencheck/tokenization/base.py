@@ -15,6 +15,7 @@ class PromptEncoding(BaseModel):
     user_text_tokens: int
     system_tokens: int
     history_tokens: int
+    context_tokens: int
     special_tokens: int
     truncated: bool = False
     truncation_policy: str = "none"
