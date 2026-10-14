@@ -5,6 +5,8 @@ from uuid import uuid4
 from tokencheck import __version__
 from tokencheck.artifacts import ArtifactStore
 from tokencheck.domain import (
+    FailedInteractionRecord,
+    FailureStage,
     GenerationParameters,
     InteractionRecord,
     Message,
@@ -51,11 +53,35 @@ class InteractionOrchestrator:
                 )
             return existing
 
+        failed = self.repository.get_failure_by_request_id(request_id)
+        if failed is not None:
+            if (
+                failed.messages != messages
+                or failed.parameters != parameters
+                or failed.model != self.generator.identity
+            ):
+                raise ValueError(
+                    "client_request_id already exists with different interaction data"
+                )
+            raise InteractionExecutionError(failed)
+
         tokenizer = self.generator.tokenizer
-        prompt = tokenizer.encode_prompt(messages)
-        generation = self.generator.generate(messages, prompt, parameters)
-        if generation.input_token_ids != prompt.token_ids:
-            raise ValueError("generator consumed token IDs different from tokenized prompt")
+        try:
+            prompt = tokenizer.encode_prompt(messages)
+        except Exception as error:
+            self._record_failure(
+                request_id, messages, parameters, FailureStage.TOKENIZATION, error
+            )
+        try:
+            generation = self.generator.generate(messages, prompt, parameters)
+            if generation.input_token_ids != prompt.token_ids:
+                raise ValueError(
+                    "generator consumed token IDs different from tokenized prompt"
+                )
+        except Exception as error:
+            self._record_failure(
+                request_id, messages, parameters, FailureStage.GENERATION, error
+            )
 
         prompt_payload = canonical_json(
             {
@@ -98,3 +124,32 @@ class InteractionOrchestrator:
             code_version=self.code_version,
         )
         return self.repository.save(record)
+
+    def _record_failure(
+        self,
+        request_id: str,
+        messages: tuple[Message, ...],
+        parameters: GenerationParameters,
+        stage: FailureStage,
+        error: Exception,
+    ) -> None:
+        record = FailedInteractionRecord(
+            client_request_id=request_id,
+            stage=stage,
+            messages=messages,
+            model=self.generator.identity,
+            parameters=parameters,
+            error_type=type(error).__name__,
+            error_message=str(error),
+            code_version=self.code_version,
+        )
+        self.repository.save_failure(record)
+        raise InteractionExecutionError(record) from error
+
+
+class InteractionExecutionError(RuntimeError):
+    def __init__(self, record: FailedInteractionRecord) -> None:
+        self.record = record
+        super().__init__(
+            f"{record.stage.value} failed with {record.error_type}: {record.error_message}"
+        )

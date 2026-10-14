@@ -86,6 +86,11 @@ class WorkflowStatus(StrEnum):
     FAILED = "failed"
 
 
+class FailureStage(StrEnum):
+    TOKENIZATION = "tokenization"
+    GENERATION = "generation"
+
+
 class ClaimLabel(StrEnum):
     SUPPORTED = "supported"
     CONTRADICTED = "contradicted"
@@ -196,6 +201,21 @@ class InteractionRecord(FrozenModel):
         if len(self.generation.output_token_ids) != self.tokens.output_tokens:
             raise ValueError("output token count differs from generated token IDs")
         return self
+
+
+class FailedInteractionRecord(FrozenModel):
+    schema_version: str = "1.0.0"
+    failure_id: UUID = Field(default_factory=uuid4)
+    client_request_id: str
+    created_at: datetime = Field(default_factory=utc_now)
+    status: Literal[WorkflowStatus.FAILED] = WorkflowStatus.FAILED
+    stage: FailureStage
+    messages: tuple[Message, ...]
+    model: ModelIdentity
+    parameters: GenerationParameters
+    error_type: str
+    error_message: str
+    code_version: str
 
 
 class BaselineSummary(FrozenModel):

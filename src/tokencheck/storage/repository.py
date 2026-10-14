@@ -8,7 +8,11 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Iterator
 
-from tokencheck.domain import EvaluationRecord, InteractionRecord
+from tokencheck.domain import (
+    EvaluationRecord,
+    FailedInteractionRecord,
+    InteractionRecord,
+)
 from tokencheck.hashing import canonical_json, sha256_json
 
 
@@ -202,6 +206,68 @@ class InteractionRepository:
     def raw_count(self) -> int:
         with self.connect() as connection:
             row = connection.execute("SELECT COUNT(*) FROM interactions").fetchone()
+        return int(row[0])
+
+    def save_failure(self, record: FailedInteractionRecord) -> FailedInteractionRecord:
+        model_json = canonical_json(record.model.model_dump(mode="json"))
+        model_hash = sha256_json(record.model.model_dump(mode="json"))
+        with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "INSERT OR IGNORE INTO model_versions "
+                "(identity_hash, name, revision, manifest_json, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    model_hash,
+                    record.model.name,
+                    record.model.revision,
+                    model_json,
+                    record.created_at.isoformat(),
+                ),
+            )
+            connection.execute(
+                "INSERT INTO interaction_failures "
+                "(failure_id, client_request_id, created_at, stage, model_identity_hash, "
+                "error_type, error_message, code_version, record_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    str(record.failure_id),
+                    record.client_request_id,
+                    record.created_at.isoformat(),
+                    record.stage.value,
+                    model_hash,
+                    record.error_type,
+                    record.error_message,
+                    record.code_version,
+                    record.model_dump_json(),
+                ),
+            )
+            connection.commit()
+        return record
+
+    def get_failure_by_request_id(
+        self, client_request_id: str
+    ) -> FailedInteractionRecord | None:
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT record_json FROM interaction_failures WHERE client_request_id = ?",
+                (client_request_id,),
+            ).fetchone()
+        return FailedInteractionRecord.model_validate_json(row[0]) if row else None
+
+    def list_failures(self) -> tuple[FailedInteractionRecord, ...]:
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT record_json FROM interaction_failures "
+                "ORDER BY created_at, failure_id"
+            ).fetchall()
+        return tuple(FailedInteractionRecord.model_validate_json(row[0]) for row in rows)
+
+    def raw_failure_count(self) -> int:
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) FROM interaction_failures"
+            ).fetchone()
         return int(row[0])
 
     def save_evaluation(self, record: EvaluationRecord) -> EvaluationRecord:
