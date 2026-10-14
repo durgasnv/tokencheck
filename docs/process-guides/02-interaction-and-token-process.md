@@ -30,6 +30,17 @@ different data is rejected.
 9. Store prompt and response artifacts under SHA-256 content hashes.
 10. Store the normalized interaction in the append-only SQLite ledger.
 
+If chat-template tokenization or local generation fails, the orchestrator stores
+a separate failed-attempt record containing the request ID, messages, model,
+parameters, failure stage, exception type, and error message. Failed attempts do
+not invent generation or token measurements that were never produced.
+
+Retrying the same request ID and input returns the recorded failure without
+executing the model again. Reusing that request ID with different input,
+parameters, or a different model is rejected. Recovery therefore requires an
+operator to diagnose the original failure and submit a deliberately new request
+ID after correcting its cause.
+
 ## Token measurements
 
 `user_text_tokens` counts the latest visible user content. `system_tokens` and
@@ -85,3 +96,9 @@ PYTHONPATH=src python -m tokencheck show <interaction-id>
 - Changing a chat template without changing its stored hash.
 - Comparing byte length, character length, and token length as equivalent.
 - Silently truncating context.
+- Retrying a failed request under the same ID and expecting the model to run
+  again.
+- Treating missing token measurements on a failed attempt as zero-token model
+  output.
+- Raising exceptions that contain secrets: exception messages are stored
+  verbatim in the local failure ledger and must not include credentials.

@@ -138,6 +138,8 @@ Use PostgreSQL for metadata and structured records:
 - `conversations`: conversation ownership and lifecycle metadata.
 - `messages`: ordered user, system, assistant, and local-tool messages.
 - `interactions`: one generation request and its current workflow state.
+- `interaction_failures`: immutable tokenization and generation failures that
+  cannot truthfully populate a successful interaction record.
 - `generations`: model outputs and decoding parameters.
 - `model_versions`: base weights, adapters, quantization, and runtime metadata.
 - `tokenizer_versions`: tokenizer revisions and chat-template hashes.
@@ -152,6 +154,12 @@ Use PostgreSQL for metadata and structured records:
 - `dataset_members`: record membership and training eligibility.
 - `training_runs`: data, code, parameters, metrics, and output artifacts.
 - `deployment_events`: local candidate activation and rollback history.
+
+Failed attempts retain their client request ID, submitted messages, generation
+parameters, model identity, failure stage, exception type, local error
+message, code version, and timestamp. They intentionally omit generated output
+and token counts. A retry with the same request ID must reproduce the stored
+failure rather than silently running the model a second time.
 
 Large raw prompts, model payloads, corpora, JSONL/Parquet exports, checkpoints,
 and reports should live in a local content-addressed artifact directory. The

@@ -24,6 +24,8 @@ Implemented:
 - Content-addressed artifact storage with checksum verification.
 - Canonical JSON hashing and record round trips.
 - Request idempotency and collision protection.
+- Append-only tokenization and generation failure records with idempotent
+  failed-request replay.
 
 PostgreSQL migration and production retention policy are intentionally deferred
 until local concurrency and data-volume requirements justify them.
