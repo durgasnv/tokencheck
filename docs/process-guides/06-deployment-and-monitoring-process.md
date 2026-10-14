@@ -49,6 +49,11 @@ evaluations, failures, truncations, latency, tokens, hallucination probability,
 evaluator disagreement, and abstention. It intentionally excludes prompt and
 response text.
 
+`interactions` counts completed generations. `failures` is read independently
+from the append-only failed-attempt ledger, so tokenizer or model failures are
+visible without fabricating latency, token, or response values. To calculate a
+total attempt count, add `interactions` and `failures`.
+
 Drift comparison measures relative changes between a frozen baseline report and
 a current report. Alerts are investigation signals, not automatic proof that a
 model is bad.
