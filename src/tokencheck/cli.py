@@ -564,7 +564,11 @@ def monitor_report(root: RootOption = Path("var")) -> None:
     """Print privacy-safe aggregate metrics from the local ledger."""
     repository = InteractionRepository(RuntimePaths(root.resolve()).database)
     repository.initialize()
-    report = build_report(repository.list_records(), repository.list_evaluations())
+    report = build_report(
+        repository.list_records(),
+        repository.list_evaluations(),
+        repository.list_failures(),
+    )
     typer.echo(report.model_dump_json(indent=2))
 
 

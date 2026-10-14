@@ -4,7 +4,11 @@ from statistics import fmean
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from tokencheck.domain import EvaluationRecord, InteractionRecord
+from tokencheck.domain import (
+    EvaluationRecord,
+    FailedInteractionRecord,
+    InteractionRecord,
+)
 
 
 class MonitoringReport(BaseModel):
@@ -32,13 +36,15 @@ class DriftAlert(BaseModel):
 
 
 def build_report(
-    interactions: tuple[InteractionRecord, ...], evaluations: tuple[EvaluationRecord, ...]
+    interactions: tuple[InteractionRecord, ...],
+    evaluations: tuple[EvaluationRecord, ...],
+    failures: tuple[FailedInteractionRecord, ...] = (),
 ) -> MonitoringReport:
     average = lambda values: fmean(values) if values else 0.0
     return MonitoringReport(
         interactions=len(interactions),
         evaluations=len(evaluations),
-        failures=sum(record.status.value == "failed" for record in interactions),
+        failures=len(failures),
         truncations=sum(record.tokens.truncated for record in interactions),
         mean_latency_ms=average([record.generation.latency_ms for record in interactions]),
         mean_input_tokens=average([record.tokens.serialized_input_tokens for record in interactions]),
