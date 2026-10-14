@@ -4,6 +4,15 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from tokencheck.cli import app
+from tokencheck.domain import (
+    FailedInteractionRecord,
+    FailureStage,
+    GenerationParameters,
+    Message,
+    ModelIdentity,
+)
+from tokencheck.runtime import RuntimePaths
+from tokencheck.storage.repository import InteractionRepository
 
 
 runner = CliRunner()
@@ -103,10 +112,32 @@ def test_cycle_cli_rejects_skipping_required_stages(tmp_path: Path) -> None:
 
 
 def test_monitor_cli_contains_only_aggregate_fields(tmp_path: Path) -> None:
-    result = runner.invoke(app, ["monitor", "--root", str(tmp_path / "var")])
+    root = tmp_path / "var"
+    repository = InteractionRepository(RuntimePaths(root).database)
+    repository.initialize()
+    repository.save_failure(
+        FailedInteractionRecord(
+            client_request_id="monitor-failure",
+            stage=FailureStage.GENERATION,
+            messages=(Message(role="user", content="private prompt"),),
+            model=ModelIdentity(
+                name="fixture",
+                revision="1",
+                runtime="test",
+                runtime_version="1",
+            ),
+            parameters=GenerationParameters(),
+            error_type="RuntimeError",
+            error_message="inference failed",
+            code_version="test",
+        )
+    )
+
+    result = runner.invoke(app, ["monitor", "--root", str(root)])
     assert result.exit_code == 0, result.output
     report = json.loads(result.stdout)
     assert report["interactions"] == 0
+    assert report["failures"] == 1
     assert "prompt" not in report
 
 
