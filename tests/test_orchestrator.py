@@ -3,17 +3,21 @@ from pathlib import Path
 import pytest
 
 from tokencheck.artifacts import ArtifactStore
-from tokencheck.domain import GenerationParameters, Message
+from tokencheck.domain import FailureStage, GenerationParameters, Message
+from tokencheck.generation.base import LocalGenerator
 from tokencheck.generation.echo import EchoGenerator
-from tokencheck.orchestrator import InteractionOrchestrator
+from tokencheck.orchestrator import InteractionExecutionError, InteractionOrchestrator
 from tokencheck.storage.repository import InteractionRepository
+from tokencheck.tokenization.byte import ByteChatTokenizer
 
 
-def build_service(tmp_path: Path) -> tuple[InteractionOrchestrator, InteractionRepository]:
+def build_service(
+    tmp_path: Path, generator: LocalGenerator | None = None
+) -> tuple[InteractionOrchestrator, InteractionRepository]:
     repository = InteractionRepository(tmp_path / "tokencheck.sqlite3")
     repository.initialize()
     service = InteractionOrchestrator(
-        repository, ArtifactStore(tmp_path / "artifacts"), EchoGenerator()
+        repository, ArtifactStore(tmp_path / "artifacts"), generator or EchoGenerator()
     )
     return service, repository
 
@@ -78,3 +82,76 @@ def test_prompt_and_response_artifacts_are_recoverable(tmp_path: Path) -> None:
         record.prompt_artifact_sha256
     )
     assert service.artifacts.get_text(record.response_artifact_sha256) == "Echo: artifact"
+
+
+class FailingGenerator(EchoGenerator):
+    def generate(self, messages, prompt, parameters):
+        raise RuntimeError("local inference failed")
+
+
+class FailingTokenizer(ByteChatTokenizer):
+    def encode_prompt(self, messages):
+        raise ValueError("chat template failed")
+
+
+@pytest.mark.parametrize(
+    ("generator", "stage", "message"),
+    [
+        (FailingGenerator(), FailureStage.GENERATION, "local inference failed"),
+        (
+            EchoGenerator(FailingTokenizer()),
+            FailureStage.TOKENIZATION,
+            "chat template failed",
+        ),
+    ],
+)
+def test_execution_failures_are_persisted_and_idempotent(
+    tmp_path: Path,
+    generator: LocalGenerator,
+    stage: FailureStage,
+    message: str,
+) -> None:
+    service, repository = build_service(tmp_path, generator)
+    messages = (Message(role="user", content="fail once"),)
+
+    with pytest.raises(InteractionExecutionError, match=message) as first:
+        service.run(messages, client_request_id="failed-request")
+    with pytest.raises(InteractionExecutionError, match=message) as replay:
+        service.run(messages, client_request_id="failed-request")
+
+    assert first.value.record.stage == stage
+    assert replay.value.record == first.value.record
+    assert repository.get_failure_by_request_id("failed-request") == first.value.record
+    assert repository.raw_failure_count() == 1
+    assert repository.raw_count() == 0
+
+
+def test_failed_request_id_cannot_be_reused_for_different_data(tmp_path: Path) -> None:
+    service, _ = build_service(tmp_path, FailingGenerator())
+    with pytest.raises(InteractionExecutionError):
+        service.run(
+            (Message(role="user", content="first"),),
+            client_request_id="failed-request",
+        )
+
+    with pytest.raises(ValueError, match="different interaction data"):
+        service.run(
+            (Message(role="user", content="second"),),
+            client_request_id="failed-request",
+        )
+
+
+def test_failure_rows_are_append_only(tmp_path: Path) -> None:
+    service, repository = build_service(tmp_path, FailingGenerator())
+    with pytest.raises(InteractionExecutionError) as failure:
+        service.run(
+            (Message(role="user", content="locked failure"),),
+            client_request_id="failed-lock",
+        )
+
+    with repository.connect() as connection:
+        with pytest.raises(Exception, match="append-only"):
+            connection.execute(
+                "UPDATE interaction_failures SET stage = 'changed' WHERE failure_id = ?",
+                (str(failure.value.record.failure_id),),
+            )
