@@ -31,8 +31,37 @@ def test_interaction_is_persisted_with_exact_counts(tmp_path: Path) -> None:
     assert record.generation.response == "Echo: hello 🚀"
     assert record.tokens.serialized_input_tokens == len(record.generation.input_token_ids)
     assert record.tokens.output_tokens == len(record.generation.output_token_ids)
+    assert record.tokens.tokens_per_second == pytest.approx(
+        record.tokens.output_tokens / (record.generation.latency_ms / 1000)
+    )
     assert repository.get(str(record.interaction_id)) == record
     assert repository.raw_count() == 1
+
+
+def test_tool_context_tokens_are_stored_separately(tmp_path: Path) -> None:
+    service, repository = build_service(tmp_path)
+    record = service.run(
+        (
+            Message(role="user", content="earlier question"),
+            Message(role="assistant", content="earlier answer"),
+            Message(role="tool", content="local evidence"),
+            Message(role="user", content="current question"),
+        ),
+        client_request_id="context-counts",
+    )
+
+    assert record.tokens.context_tokens == len("local evidence".encode())
+    assert record.tokens.history_tokens == len("earlier question".encode()) + len(
+        "earlier answer".encode()
+    )
+    with repository.connect() as connection:
+        stored = connection.execute(
+            "SELECT context_tokens, tokens_per_second FROM token_measurements "
+            "WHERE interaction_id = ?",
+            (str(record.interaction_id),),
+        ).fetchone()
+    assert stored[0] == record.tokens.context_tokens
+    assert stored[1] == pytest.approx(record.tokens.tokens_per_second)
 
 
 def test_idempotent_replay_returns_original_record(tmp_path: Path) -> None:

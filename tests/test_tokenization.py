@@ -11,6 +11,7 @@ def test_byte_tokenizer_counts_exact_prompt_tokens() -> None:
         Message(role="system", content="Be brief."),
         Message(role="user", content="old"),
         Message(role="assistant", content="ok"),
+        Message(role="tool", content="retrieved context"),
         Message(role="user", content="café 🚀 नमस्ते"),
     )
 
@@ -23,6 +24,7 @@ def test_byte_tokenizer_counts_exact_prompt_tokens() -> None:
     assert encoded.system_tokens == len("Be brief.".encode())
     assert encoded.user_text_tokens == len("café 🚀 नमस्ते".encode())
     assert encoded.history_tokens == len("old".encode()) + len("ok".encode())
+    assert encoded.context_tokens == len("retrieved context".encode())
 
 
 @pytest.mark.parametrize("text", ["", "ascii", "café", "🚀", "नमस्ते", "line\nbreak"])
